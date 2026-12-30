@@ -956,7 +956,7 @@ void NinjasPlugin::run ( const float**, float** outputs, uint32_t frames,       
                     // if LOOP_REV or ONE_SHOT_REV set playback indici to end of slice
                     if ( Programs[programNumber].a_slices[index].playmode == LOOP_REV || Programs[programNumber].a_slices[index].playmode == ONE_SHOT_REV ) {
                         voices[data1].playbackIndex = Programs[programNumber].a_slices[index].sliceEnd - Programs[programNumber].a_slices[index].sliceStart;
-                        voices[data1].framePosition = ( Programs[programNumber].a_slices[index].sliceEnd - Programs[programNumber].a_slices[index].sliceStart ) / sampleChannels;
+                        voices[data1].framePosition = ( int ) ( Programs[programNumber].a_slices[index].sliceEnd - Programs[programNumber].a_slices[index].sliceStart ) / sampleChannels;
 
                     }
 
