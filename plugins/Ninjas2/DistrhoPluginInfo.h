@@ -33,7 +33,16 @@
 #define DISTRHO_PLUGIN_WANT_STATE   1
 #define DISTRHO_PLUGIN_WANT_FULL_STATE 1
 #define DISTRHO_UI_USE_NANOVG 1
-#define DISTRHO_PLUGIN_WANT_DIRECT_ACCESS   1
+#ifdef __wasm__ // two programs without shared memory: see wclap/link.h
+ #define DISTRHO_PLUGIN_WANT_DIRECT_ACCESS   0
+#else
+ #define DISTRHO_PLUGIN_WANT_DIRECT_ACCESS   1
+#endif
+#define DISTRHO_PLUGIN_CLAP_ID "com.github.rghvdberg.ninjas2"
+#define DISTRHO_PLUGIN_CLAP_FEATURES "instrument", "sampler", "stereo"
+#define DISTRHO_UI_FILE_BROWSER 1
+#define DISTRHO_UI_DEFAULT_WIDTH 1000
+#define DISTRHO_UI_DEFAULT_HEIGHT 600
 
 #define DISTRHO_PLUGIN_LV2_CATEGORY "lv2:InstrumentPlugin"
 
@@ -101,6 +110,8 @@ enum Ninjas2States
     stateSigSampleLoaded,
     stateSigProgramLoaded,
     stateSigCurrentSlice,
+    stateSampleFile,
+    stateSampleRate,
     stateCount
 };
 

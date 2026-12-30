@@ -7,7 +7,7 @@
 
 START_NAMESPACE_DISTRHO
 
-class PianoKeyboard : public NanoWidget
+class PianoKeyboard : public NanoSubWidget
 {
 public:
     class Callback
@@ -21,8 +21,7 @@ public:
         return keyClicked;
     }
 
-    explicit PianoKeyboard ( Window &parent, uint startKey, uint endKey ) noexcept;
-    explicit PianoKeyboard ( NanoWidget *widget, uint startKey, uint endKey ) noexcept;
+    explicit PianoKeyboard ( NanoTopLevelWidget *parent, uint startKey, uint endKey ) noexcept;
     void setKeyColor ( uint noteNumber, Color keyColor );
     void setKeyRange ( int startKey, int endKey);
     void setActiveKeyIndicator (uint noteNumber); //needs better name
@@ -35,7 +34,7 @@ protected:
 
 private:
     
-    int DetectKeyClicked ( const Point<int>& );
+    int DetectKeyClicked ( const Point<double>& );
     int keyClicked;
     int slices;
 

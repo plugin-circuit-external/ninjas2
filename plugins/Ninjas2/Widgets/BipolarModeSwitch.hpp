@@ -27,8 +27,7 @@ START_NAMESPACE_DISTRHO
 class BipolarModeSwitch : public NanoSwitch
 {
 public:
-    explicit BipolarModeSwitch(Window &parent, Size<uint> size) noexcept;
-    explicit BipolarModeSwitch(NanoWidget *widget, Size<uint> size) noexcept;
+    explicit BipolarModeSwitch(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
 
 protected:
     void drawHandle();

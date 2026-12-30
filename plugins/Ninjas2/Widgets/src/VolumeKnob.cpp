@@ -22,7 +22,7 @@
 START_NAMESPACE_DISTRHO
 
 
-VolumeKnob::VolumeKnob(Window &parent, Size<uint> size) noexcept : NanoKnob(parent, size)
+VolumeKnob::VolumeKnob(NanoTopLevelWidget *parent, Size<uint> size) noexcept : NanoKnob(parent, size)
 
 {
     const float radius = size.getHeight() / 2.0f;
@@ -39,27 +39,7 @@ VolumeKnob::VolumeKnob(Window &parent, Size<uint> size) noexcept : NanoKnob(pare
     fGrowAnimation = new FloatTransition(0.100f, &fKnobDiameter, fKnobDiameter * 0.9);
     fHoverAnimation = new ColorTransition(0.200f, &fKnobOCol, fKnobTargetOCol);
 
-    parent.addIdleCallback(this);
-}
-
-VolumeKnob::VolumeKnob(NanoWidget *widget, Size<uint> size) noexcept : NanoKnob(widget, size)
-
-{
-    const float radius = size.getHeight() / 2.0f;
-    const float gaugeWidth = 1.5 + radius / 20;
-    const float diameter = (radius - gaugeWidth) * 2.0f - 4;
-
-    fKnobICol = Color(86, 92, 95, 255);
-
-    fKnobOCol = Color(39, 42, 43, 255);
-    const Color fKnobTargetOCol = Color(59, 62, 63, 255);
-
-    fKnobDiameter = diameter;
-
-    fGrowAnimation = new FloatTransition(0.100f, &fKnobDiameter, fKnobDiameter * 0.9);
-    fHoverAnimation = new ColorTransition(0.200f, &fKnobOCol, fKnobTargetOCol);
-
-    widget->getParentWindow().addIdleCallback(this);
+    getApp().addIdleCallback(this);
 }
 
 void VolumeKnob::idleCallback()

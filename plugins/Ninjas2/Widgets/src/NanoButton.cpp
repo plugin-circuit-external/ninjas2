@@ -22,7 +22,7 @@
 
 START_NAMESPACE_DISTRHO
 
-NanoButton::NanoButton(Window &parent, Size<uint> size) noexcept
+NanoButton::NanoButton(NanoTopLevelWidget *parent, Size<uint> size) noexcept
     : WolfWidget(parent),
       fState(kNanoStateNormal),
       fHasFocus(false),
@@ -30,17 +30,6 @@ NanoButton::NanoButton(Window &parent, Size<uint> size) noexcept
 {
     setSize(size);
 }
-NanoButton::NanoButton(NanoWidget *parent, Size<uint> size) noexcept
-    : WolfWidget(parent),
-      fState(kNanoStateNormal),
-      fHasFocus(false),
-      fIsHovered(false)
-{
-    setSize(size);
-}
-
-
-
 void NanoButton::setCallback(Callback *callback) noexcept
 {
     fCallback = callback;
@@ -118,11 +107,11 @@ bool NanoButton::onMouse(const MouseEvent &ev)
 {
     switch (ev.button)
     {
-    case 1:
+    case kMouseButtonLeft:
         return leftClick(ev);
-    case 2:
+    case kMouseButtonMiddle:
         return middleClick(ev);
-    case 3:
+    case kMouseButtonRight:
         return rightClick(ev);
     }
 

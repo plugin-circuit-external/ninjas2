@@ -1,0 +1,54 @@
+title = "Ninjas 2"
+description = "Sample slicer: cuts a sample into pieces and plays them from the keyboard"
+authors = ["Rob van den Berg", "Patrick Desaulniers"]
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/clearly-broken-software/ninjas2"
+check_state = "wclap/check-state.bin"
+
+[upstream]
+repository = "https://github.com/clearly-broken-software/ninjas2"
+commit = "2a1fe3fe206f042745e1fbcdf10183e0ff439cda"
+changes = "Built for WebAssembly with a newer DPF and newer sample decoders, with the editor as a separate web module. The sample is saved inside the session. Samples are decoded, resampled and sliced beside the audio thread, damaged files and sessions are refused."
+
+# The author's own logos, compiled in as arrays
+[[component]]
+name = "Ninjas 2 and Clearly Broken logos"
+kind = "artwork"
+license = "GPL-3.0-or-later"
+url = "https://github.com/clearly-broken-software/ninjas2"
+copyright = ["Copyright (C) 2018-2019 Rob van den Berg"]
+paths = ["plugins/Ninjas2/Ninjas2Resources.cpp"]
+notice = ["LICENSE"]
+
+# The icons of the buttons, compiled in as an array
+[[component]]
+name = "Font Awesome 4.4.0"
+kind = "font"
+license = "OFL-1.1"
+url = "https://fontawesome.com/v4/"
+copyright = ["Copyright Dave Gandy 2015. All rights reserved."]
+paths = ["plugins/Ninjas2/Resources/fonts.cpp"]
+notice = ["kit:licenses/fonts/OFL-1.1.txt"]
+
+# Compiled into DPF's Resources.cpp, draws the text
+[[component]]
+name = "DejaVu Sans"
+kind = "font"
+license = "Bitstream-Vera AND LicenseRef-Public-Domain"
+url = "https://dejavu-fonts.github.io"
+notice = ["dpf/dgl/src/resources/LICENSE-DejaVuSans.ttf.txt"]
+
+[[component]]
+name = "minimp3"
+license = "CC0-1.0"
+url = "https://github.com/lieff/minimp3"
+paths = ["plugins/Ninjas2/minimp3.h", "plugins/Ninjas2/minimp3_ex.h"]
+notice = ["plugins/Ninjas2/minimp3.h:3-7"]
+
+[[component]]
+name = "GSM 06.10 (in libsndfile)"
+license = "TU-Berlin-2.0"
+url = "https://quut.com/gsm/"
+copyright = ["Copyright 1992, 1993, 1994 by Jutta Degener and Carsten Bormann, Technische Universitaet Berlin"]
+paths = ["wclap/libraries/GSM610"]
+notice = ["wclap/libraries/GSM610/COPYRIGHT"]

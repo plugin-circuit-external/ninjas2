@@ -29,8 +29,7 @@ class VolumeKnob : public NanoKnob,
                    public IdleCallback
 {
 public:
-  explicit VolumeKnob(Window &parent, Size<uint> size) noexcept;
-  explicit VolumeKnob(NanoWidget *widget, Size<uint> size) noexcept;
+  explicit VolumeKnob(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
 
 protected:
   void idleCallback() override;

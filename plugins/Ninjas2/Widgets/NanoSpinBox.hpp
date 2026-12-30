@@ -41,8 +41,7 @@ public:
         kNanoStateDown
     };
 
-    explicit NanoSpinBox ( Window &parent, Size<uint> size ) noexcept;
-    explicit NanoSpinBox ( NanoWidget *widget, Size<uint> size ) noexcept;
+    explicit NanoSpinBox ( NanoTopLevelWidget *parent, Size<uint> size ) noexcept;
 
     float getValue() const noexcept;
     void setValue ( float value, bool sendCallback = false ) noexcept;
@@ -85,7 +84,7 @@ private:
     bool fHasFocus;
     bool fIsHovered;
     bool fLeftMouseDown;
-    Point<int> fLeftMouseDownLocation;
+    Point<double> fLeftMouseDownLocation;
    
     Color fColor;
 

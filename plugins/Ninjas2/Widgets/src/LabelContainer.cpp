@@ -22,15 +22,7 @@
 
 START_NAMESPACE_DISTRHO
 
-LabelContainer::LabelContainer(Window &parent, Size<uint> size) noexcept : NanoWidget(parent),
-                                                                               fSelectedIndex(0)
-{
-    setSize(size);
-
-    loadSharedResources();
-}
-
-LabelContainer::LabelContainer(NanoWidget *widget, Size<uint> size) noexcept : NanoWidget(widget),
+LabelContainer::LabelContainer(NanoTopLevelWidget *parent, Size<uint> size) noexcept : NanoSubWidget(parent),
                                                                                fSelectedIndex(0)
 {
     setSize(size);

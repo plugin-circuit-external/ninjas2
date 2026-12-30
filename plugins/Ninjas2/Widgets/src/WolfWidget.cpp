@@ -22,11 +22,7 @@
 
 START_NAMESPACE_DISTRHO
 
-WolfWidget::WolfWidget(Window &parent) noexcept : NanoWidget(parent)
-{
-}
-
-WolfWidget::WolfWidget(NanoWidget *widget) noexcept : NanoWidget(widget)
+WolfWidget::WolfWidget(NanoTopLevelWidget *parent) noexcept : NanoSubWidget(parent)
 {
 }
 

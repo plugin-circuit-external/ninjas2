@@ -24,7 +24,7 @@ START_NAMESPACE_DISTRHO
 // TODO: Add all common colours to a central location, include them.
 const Color ninjasColor = Color ( 222,205,135,255 );
 
-SpinBox::SpinBox ( Window &parent, Size<uint> size ) noexcept :
+SpinBox::SpinBox ( NanoTopLevelWidget *parent, Size<uint> size ) noexcept :
 NanoSpinBox ( parent, size ),
             fText ( "+" ),
             fMargin ( Margin ( 0,0,0,0 ) ),
@@ -42,29 +42,7 @@ NanoSpinBox ( parent, size ),
      fDigitsClr0 = Color (255,50,50,255);
      fDigitsClr1 = ninjasColor;
      loadSharedResources();
-     parent.addIdleCallback ( this );
-}
-
-SpinBox::SpinBox ( NanoWidget *widget, Size<uint> size ) noexcept :
-NanoSpinBox ( widget, size ),
-fText ( "A" ),
-fMargin ( Margin ( 0,0,0,0 ) ),
-fAlign ( ALIGN_TOP | ALIGN_LEFT ),
-fTextColor (ninjasColor),
-fFontSize ( 16.0f ),
-fFontId ( 0 ),
-fDigitsColor( Color (255,50,50,255))
-
-
-{
-     const uint h = getHeight();
-     incButton.setHeight(h/3);
-     decButton.setHeight(h/3);
-     decButton.setPos(0, h/3 * 2);
-     fDigitsClr0 = Color (0x90,0x00,0x00,0xff);
-     fDigitsClr1 = Color (0xe6,0xe6,0xe6,0xff);
-     loadSharedResources();
-     widget->getParentWindow().addIdleCallback ( this );
+     getApp().addIdleCallback ( this );
 }
 
 void SpinBox::idleCallback()

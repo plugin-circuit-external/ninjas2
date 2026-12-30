@@ -22,11 +22,7 @@
 
 START_NAMESPACE_DISTRHO
 
-GlowingLabelsBox::GlowingLabelsBox(Window &parent, Size<uint> size) noexcept : LabelContainer(parent, size)
-{
-}
-
-GlowingLabelsBox::GlowingLabelsBox(NanoWidget *widget, Size<uint> size) noexcept : LabelContainer(widget, size)
+GlowingLabelsBox::GlowingLabelsBox(NanoTopLevelWidget *parent, Size<uint> size) noexcept : LabelContainer(parent, size)
 {
 }
 

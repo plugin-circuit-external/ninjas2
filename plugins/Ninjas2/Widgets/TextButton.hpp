@@ -31,8 +31,7 @@ START_NAMESPACE_DISTRHO
 class TextButton : public NanoButton
 {
 public:
-  explicit TextButton(Window &parent, Size<uint> size) noexcept;
-  explicit TextButton(NanoWidget *widget, Size<uint> size) noexcept;
+  explicit TextButton(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
   void setFontSize(float fontSize);
   void setTextColor(Color color);
   void setButtonColor(Color color);

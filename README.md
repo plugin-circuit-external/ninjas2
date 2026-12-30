@@ -1,4 +1,7 @@
 # Ninjas 2
+
+This fork is a modified version: it adds a WebAssembly build ([WebCLAP](https://github.com/WebCLAP)) of [Ninjas 2](https://github.com/clearly-broken-software/ninjas2), see [wclap/NOTES.md](wclap/NOTES.md). It is not an official build. The licence is the original's, GPL-3.0-or-later.
+
 ####  *a 'Clearly Broken :tm:'  Sample Slicer*
 Rewrite of Ninjas, a sample slicer audio plugin.
 This plugin uses the [DPF](https://github.com/DISTRHO/DPF) for the creation of audio plugins in [lv2](http://lv2plug.in/) and vst2 formats. 

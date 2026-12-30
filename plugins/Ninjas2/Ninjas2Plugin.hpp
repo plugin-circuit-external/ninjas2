@@ -23,6 +23,8 @@
 
 #include "DistrhoPlugin.hpp"
 #include <sndfile.hh>
+#include <atomic>
+#include <cstdint>
 #include <vector>
 #include <iostream>
 #include "aubio.h"
@@ -69,7 +71,7 @@ protected:
 
   const char* getLicense() const noexcept override
   {
-    return "ISC";
+    return "GPL-3.0-or-later";
   }
 
   uint32_t getVersion() const noexcept override
@@ -86,7 +88,7 @@ protected:
   // Init
 
   void initParameter ( uint32_t index, Parameter& parameter ) override;
-  void initState ( uint32_t index, String& stateKey, String& defaultStateValue ) override;
+  void initState ( uint32_t index, State& state ) override;
 
   // -------------------------------------------------------------------
   // Internal data
@@ -100,7 +102,9 @@ protected:
   // -------------------------------------------------------------------
   // Process
 
-  //void activate() override;
+  void activate() override;
+  void deactivate() override;
+  void sampleRateChanged ( double newSampleRate ) override;
   void run ( const float**, float** outputs, uint32_t frames, const MidiEvent* midiEvents, uint32_t midiEventCount ) override;
 
 
@@ -108,18 +112,24 @@ protected:
 
 private:
 
-  void createSlicesRaw ();
+  struct program;
+  void createSlicesRaw ( program& p );
   void getOnsets ();
-  void createSlicesOnsets ();
-  int loadSample(std::string fp, bool fromUser );
+  void createSlicesOnsets ( program& p );
+  // the file's contents are part of the state, so a session can be opened without the file
+  bool readFile ( const std::string& path, std::vector<uint8_t>& contents );
+  bool decodeSample ( const std::string& path, const std::vector<uint8_t>& contents, std::vector<float>& samples, int& channels, sf_count_t& frames );
+  bool loadSample ( const std::string& path, std::vector<uint8_t>& contents, bool fromUser );
+  void unloadSample();
+  void scaleSlices();
   int64_t find_nearest ( std::vector<uint_t> & haystack, uint_t needle );
   void setProgram( int oldProgram, int newProgram);
   void initPrograms();
   std::string serializeProgram( int program) const;
   void deserializeProgram(int program, const char* string);
   bool sliceButton;
-  bool sig_SampleLoaded; // set to true when sample loaded, UI loads (new) sample -> use state to flip to false
-  bool sig_LoadProgram;
+  std::atomic<bool> sig_SampleLoaded; // set to true when sample loaded, UI loads (new) sample -> use state to flip to false
+  std::atomic<bool> sig_LoadProgram;
 
 
 
@@ -206,7 +216,7 @@ private:
 
   //Slice a_slices[128];
   //int slices; // number of slices
-  int sig_currentSlice;
+  std::atomic<int> sig_currentSlice;
 
   // empty sample object
   std::vector<float> sampleVector; // this holds the sample data
@@ -218,10 +228,10 @@ private:
   float pitchbendStep;
   float gain;
   std::string filepath; // = "";
-  bool bypass; // {true};
+  std::atomic<bool> bypass; // {true};
   std::vector<uint_t>onsets;
   double samplerate;
-  int programNumber; // float for Param
+  std::atomic<int> programNumber; // float for Param
   unsigned programGrid;
   std::string statePrograms;
 
@@ -241,6 +251,24 @@ private:
   };
   program Programs[16];
 
+  // The main thread replaces programs and samples, run() plays them: whoever has the flag. run() never waits for long.
+  std::atomic_flag inUse = ATOMIC_FLAG_INIT;
+  struct Exclusive
+  {
+    explicit Exclusive ( std::atomic_flag& f ) : flag ( f ) { while ( flag.test_and_set ( std::memory_order_acquire ) ) {} }
+    ~Exclusive() { flag.clear ( std::memory_order_release ); }
+    std::atomic_flag& flag;
+  };
+  bool lostEvents; // audio thread
+
+  std::vector<uint8_t> sampleFile; // as it was on the disk
+  double sliceRate; // the sample rate the slices are in
+  bool active;
+  std::atomic<unsigned> onsetsWanted, notesPlayed; // counters
+  unsigned onsetsDone;
+  // counters for the editor, main thread
+  unsigned samplesLoaded, programsLoaded;
+
   //bool sliceButton;
 
   /*
@@ -248,6 +276,7 @@ private:
   */
 
 friend class NinjasUI;
+friend class NinjasPage; // wclap/module.cpp
   DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR ( NinjasPlugin )
 };
 

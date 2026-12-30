@@ -30,8 +30,7 @@ class RemoveDCSwitch : public NanoSwitch,
                        public IdleCallback
 {
   public:
-    explicit RemoveDCSwitch(Window &parent, Size<uint> size) noexcept;
-    explicit RemoveDCSwitch(NanoWidget *widget, Size<uint> size) noexcept;
+    explicit RemoveDCSwitch(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
 
   protected:
     void draw() override;

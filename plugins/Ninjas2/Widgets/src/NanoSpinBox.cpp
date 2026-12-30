@@ -22,7 +22,7 @@
 
 START_NAMESPACE_DISTRHO
 
-NanoSpinBox::NanoSpinBox(Window &parent, Size<uint> size) noexcept
+NanoSpinBox::NanoSpinBox(NanoTopLevelWidget *parent, Size<uint> size) noexcept
     : WolfWidget(parent),
       fMin(0.0f),
       fMax(1.0f),
@@ -42,27 +42,6 @@ NanoSpinBox::NanoSpinBox(Window &parent, Size<uint> size) noexcept
     incButton.setPos(0,0);
     decButton.setPos(0,getHeight()/2);
     
-}
-
-NanoSpinBox::NanoSpinBox(NanoWidget *widget, Size<uint> size) noexcept
-    : WolfWidget(widget),
-      fMin(0.0f),
-      fMax(1.0f),
-      fStep(0.0f),
-      fValue(0.5f),
-      fLeftMouseDown(false),
-      fIsHovered(false),
-      fColor(Color(255, 0, 0, 255)),
-      fHasFocus(false),
-      fCallback(nullptr)
-{
-    setSize(size);
-    incButton.setHeight(getHeight()/2);
-    incButton.setWidth(getWidth());
-    decButton.setHeight(getHeight()/2);
-    decButton.setWidth(getWidth());
-    incButton.setPos(0,0);
-    decButton.setPos(0,getHeight()/2);
 }
 
 float NanoSpinBox::getValue() const noexcept

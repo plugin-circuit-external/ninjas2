@@ -22,13 +22,7 @@
 
 START_NAMESPACE_DISTRHO
 
-LabelBox::LabelBox(NanoWidget *widget, Size<uint> size) noexcept : NanoWidget(widget)
-{
-    setSize(size);
-    loadSharedResources();
-   
-}
-LabelBox::LabelBox(Window &parent,  Size<uint> size) noexcept : NanoWidget(parent)
+LabelBox::LabelBox(NanoTopLevelWidget *parent,  Size<uint> size) noexcept : NanoSubWidget(parent)
 {
     setSize(size);
     loadSharedResources();

@@ -32,8 +32,7 @@ class PlayModeSwitch : public NanoSwitch,
                        public IdleCallback
 {
   public:
-    explicit PlayModeSwitch(Window &parent, Size<uint> size) noexcept;
-    explicit PlayModeSwitch(NanoWidget *widget, Size<uint> size) noexcept;
+    explicit PlayModeSwitch(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
     void setLabel(std::string label);
 
   protected:

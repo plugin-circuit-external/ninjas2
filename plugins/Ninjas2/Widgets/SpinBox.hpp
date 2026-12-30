@@ -30,8 +30,7 @@ class SpinBox : public NanoSpinBox,
                    public IdleCallback
 {
 public:
-  explicit SpinBox(Window &parent, Size<uint> size) noexcept;
-  explicit SpinBox(NanoWidget *widget, Size<uint> size) noexcept;
+  explicit SpinBox(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
   void setFontSize(float fontSize);
   void setTextColor(Color color);
   void setDigitsColor(bool color);

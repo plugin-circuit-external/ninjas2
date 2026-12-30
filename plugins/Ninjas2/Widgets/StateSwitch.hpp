@@ -30,8 +30,7 @@ class StateSwitch : public NanoSwitch,
                        public IdleCallback
 {
   public:
-    explicit StateSwitch(Window &parent, Size<uint> size) noexcept;
-    explicit StateSwitch(NanoWidget *widget, Size<uint> size) noexcept;
+    explicit StateSwitch(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
     void setStateSwitch(bool isEmpty);
 
   protected:

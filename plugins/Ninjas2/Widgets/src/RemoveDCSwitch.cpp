@@ -21,7 +21,7 @@
 
 START_NAMESPACE_DISTRHO
 
-RemoveDCSwitch::RemoveDCSwitch(Window &parent, Size<uint> size) noexcept : NanoSwitch(parent, size),
+RemoveDCSwitch::RemoveDCSwitch(NanoTopLevelWidget *parent, Size<uint> size) noexcept : NanoSwitch(parent, size),
 
                                                                                fSocketColor(27, 27, 27, 255),
                                                                                fSocketColorTransition(0.080f, &fSocketColor, Color(59, 36, 27, 255)),
@@ -43,37 +43,7 @@ RemoveDCSwitch::RemoveDCSwitch(Window &parent, Size<uint> size) noexcept : NanoS
     const float mainRectHalfWidth = mainRectWidth / 2.0f;
     const float mainRectCenter = mainRectTopLeft + mainRectHalfWidth;
 
-    parent.addIdleCallback(this);
-
-    const Paint targetGradient = radialGradient(mainRectCenter, mainRectCenter, 0.5f, mainRectHalfWidth, Color(254, 224, 191, 255), Color(240, 199, 154, 0));
-
-    fMainRectGradient = radialGradient(mainRectCenter, mainRectCenter, 0.5f, mainRectHalfWidth, Color(113, 113, 113, 255), Color(73, 73, 73, 0));
-    fMainRectGradientTransition = GradientTransition(0.010f, &fMainRectGradient, targetGradient);
-}
-
-RemoveDCSwitch::RemoveDCSwitch(NanoWidget *widget, Size<uint> size) noexcept : NanoSwitch(widget, size),
-
-                                                                               fSocketColor(27, 27, 27, 255),
-                                                                               fSocketColorTransition(0.080f, &fSocketColor, Color(59, 36, 27, 255)),
-
-                                                                               fGlowIcol(Color(210, 123, 30, 0)),
-                                                                               fGlowIcolTransition(0.200f, &fGlowIcol, Color(210, 123, 30, 125)),
-
-                                                                               fMainRectColor(Color(73, 73, 73, 255)),
-                                                                               fMainRectColorTransition(0.150f, &fMainRectColor, Color(234, 151, 39, 255))
-{
-    const float socketMargin = 2.0f; //how much we can see the socket behind the main square
-    const float doubleSocketMargin = socketMargin * 2.0f;
-
-    const float glowMargin = 3.0f; //the space around the square we're keeping for glow
-    const float doubleGlowMargin = glowMargin * 2.0f;
-
-    const float mainRectTopLeft = glowMargin + socketMargin;
-    const float mainRectWidth = getWidth() - doubleGlowMargin - doubleSocketMargin;
-    const float mainRectHalfWidth = mainRectWidth / 2.0f;
-    const float mainRectCenter = mainRectTopLeft + mainRectHalfWidth;
-
-    widget->getParentWindow().addIdleCallback(this);
+    getApp().addIdleCallback(this);
 
     const Paint targetGradient = radialGradient(mainRectCenter, mainRectCenter, 0.5f, mainRectHalfWidth, Color(254, 224, 191, 255), Color(240, 199, 154, 0));
 

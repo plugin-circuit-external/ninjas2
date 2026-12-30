@@ -30,14 +30,63 @@
 #include "aubio.h"
 #include <stdio.h>
 #include <cstdlib>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <iterator>
 //#include <cerrno>
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_FLOAT_OUTPUT
+#define MINIMP3_NO_STDIO
 #include "minimp3_ex.h"
 
 #include "DistrhoPluginInfo.h"
+#include "extra/Base64.hpp"
 
 START_NAMESPACE_DISTRHO
+
+namespace
+{
+constexpr size_t maxFileSize = 64 << 20;
+constexpr double maxSamples = 1 << 26; // of all channels: 256 MB
+constexpr long maxPosition = 1 << 28;
+
+// for libsndfile: a file in memory
+struct MemoryFile
+{
+    const std::vector<uint8_t>& contents;
+    sf_count_t position;
+};
+
+SF_VIRTUAL_IO memoryIo = {
+    [] ( void* user ) { return ( sf_count_t ) static_cast<MemoryFile*> ( user )->contents.size(); },
+    [] ( sf_count_t offset, int whence, void* user ) {
+        auto& file = *static_cast<MemoryFile*> ( user );
+        const sf_count_t size = file.contents.size();
+        file.position = std::max<sf_count_t> ( 0, std::min ( size, offset + ( whence == SEEK_SET ? 0 : whence == SEEK_CUR ? file.position : size ) ) );
+        return file.position;
+    },
+    [] ( void* target, sf_count_t count, void* user ) {
+        auto& file = *static_cast<MemoryFile*> ( user );
+        count = std::max<sf_count_t> ( 0, std::min<sf_count_t> ( count, file.contents.size() - file.position ) );
+        std::memcpy ( target, file.contents.data() + file.position, count );
+        file.position += count;
+        return count;
+    },
+    [] ( const void*, sf_count_t, void* ) { return ( sf_count_t ) 0; },
+    [] ( void* user ) { return static_cast<MemoryFile*> ( user )->position; }
+};
+
+int toNumber ( const char* text, int low, int high )
+{
+    return std::max<long> ( low, std::min<long> ( high, std::strtol ( text, nullptr, 10 ) ) );
+}
+
+float toRange ( float value, float low, float high )
+{
+    return value >= low ? std::min ( value, high ) : low; // NaN, too
+}
+}
 
 // -----------------------------------------------------------------------------------------------------------
 
@@ -55,6 +104,12 @@ NinjasPlugin::NinjasPlugin()
     gain = 1.0f;
     filepath = "";
     bypass   = true;
+
+    lostEvents = false;
+    active = false;
+    sliceRate = getSampleRate();
+    onsetsWanted = notesPlayed = 0;
+    onsetsDone = samplesLoaded = programsLoaded = 0;
 
     // slices
     slicemode    = RAW;
@@ -82,15 +137,6 @@ NinjasPlugin::NinjasPlugin()
     mixer.samples = 0;
 
     initPrograms();
-    //for debugging , autoload sample
-    /*
-    filepath = "/home/rob/git/ninjas2/plugins/Ninjas2/Drumloop4.wav";
-    loadSample ( filepath, true );
-
-    getOnsets ();
-    createSlicesRaw();
-    bypass = false;
-    */
 }
 
 // Init
@@ -293,8 +339,10 @@ void NinjasPlugin::initParameter ( uint32_t index, Parameter& parameter )
     }
 }
 
-void NinjasPlugin::initState ( uint32_t index, String& stateKey, String& defaultStateValue )
+void NinjasPlugin::initState ( uint32_t index, State& state )
 {
+    String& stateKey = state.key;
+    String& defaultStateValue = state.defaultValue;
     switch ( index ) {
     case stateFilepathFromUi: {
         stateKey ="filepathFromUI";
@@ -424,6 +472,17 @@ void NinjasPlugin::initState ( uint32_t index, String& stateKey, String& default
     case stateSigCurrentSlice: {
         stateKey = "sig_CurrentSlice";
         defaultStateValue = "-1";
+        break;
+    }
+    case stateSampleFile: {
+        stateKey = "sampleFile";
+        state.hints = kStateIsOnlyForDSP;
+        break;
+    }
+    case stateSampleRate: {
+        stateKey = "sampleRate";
+        state.hints = kStateIsOnlyForDSP;
+        break;
     }
 
     } // switch
@@ -439,7 +498,7 @@ String NinjasPlugin::getState ( const char* key ) const
              return String ( filepath.c_str() );
         }
     if ( std::strcmp ( key, "programNumber" ) == 0 ) {
-        return String ( programNumber );
+        return String ( programNumber.load() );
     }
     if ( std::strcmp ( key, "currentSlice" ) == 0 ) {
         return String ( Programs[programNumber].currentSlice );
@@ -494,7 +553,13 @@ String NinjasPlugin::getState ( const char* key ) const
     }
 
     if ( std::strcmp ( key, "sig_SampleLoaded" ) == 0 ) {
-        return String ( !bypass ); // if not bypassed sample is loaded. UI should reload sample when state restored
+        return String ( ! bypass.load() ); // if not bypassed sample is loaded. UI should reload sample when state restored
+    }
+    if ( std::strcmp ( key, "sampleFile" ) == 0 ) {
+        return bypass ? String() : String::asBase64 ( sampleFile.data(), sampleFile.size() );
+    }
+    if ( std::strcmp ( key, "sampleRate" ) == 0 ) {
+        return bypass ? String() : String ( sliceRate );
     }
     return String ( "empty" );
 }
@@ -506,109 +571,83 @@ void NinjasPlugin::setState ( const char* key, const char* value )
         return;
     }
 
-    if ( strcmp ( key, "sliceSensitivity" ) == 0 ) {
-        getOnsets();
-    }
-
     if ( strcmp ( key, "sliceButton" ) == 0 ) {
-        if ( strcmp ( value, "true" ) == 0 ) {
-            std::fill_n ( Programs[programNumber].a_slices, 128, Slice() );
-            std::fill_n ( Programs[programNumber].Attack, 128, 0.001f );
-            std::fill_n ( Programs[programNumber].Decay,128, 0.001f );
-            std::fill_n ( Programs[programNumber].Sustain, 128, 1.0f );
-            std::fill_n ( Programs[programNumber].Release, 128, 0.001f );
-            switch ( slicemode ) {
-            case RAW:
-                createSlicesRaw();
-                break;
-            case ONSETS:
-                createSlicesOnsets();
-                break;
-            default:
-                printf ( "unexpected slicemode :%i\n",slicemode );
+        if ( strcmp ( value, "true" ) == 0 && ! bypass ) {
+            program sliced = Programs[programNumber];
+            std::fill_n ( sliced.a_slices, 128, Slice() );
+            std::fill_n ( sliced.Attack, 128, 0.001f );
+            std::fill_n ( sliced.Decay,128, 0.001f );
+            std::fill_n ( sliced.Sustain, 128, 1.0f );
+            std::fill_n ( sliced.Release, 128, 0.001f );
+            if ( slicemode == RAW )
+                createSlicesRaw ( sliced );
+            else
+                createSlicesOnsets ( sliced );
+            {
+                const Exclusive exclusive ( inUse );
+                Programs[programNumber] = sliced;
             }
+            ++programsLoaded;
             sig_LoadProgram = true;
         }
     }
 
     if ( strcmp ( key, "filepathFromState" ) == 0 ) {
+        unloadSample(); // "sampleFile" comes after it, except from the original
         filepath = value;
-        // load file in sample memory
-        if ( !loadSample ( filepath, false ) ) {
-            // sample loaded ok, slice it up and set bool
-            getOnsets ();
-            bypass = false;
+        std::vector<uint8_t> contents;
+        if ( readFile ( filepath, contents ) )
+            loadSample ( filepath, contents, false );
+    }
+
+    if ( strcmp ( key, "sampleFile" ) == 0 && *value != 0 ) {
+        std::vector<uint8_t> contents;
+        if ( std::strlen ( value ) / 4 * 3 <= maxFileSize + 3 )
+            contents = d_getChunkFromBase64String ( value );
+        if ( sliceRate == samplerate && ! contents.empty() && contents == sampleFile ) {
+            bypass = false; // the same as before
             sig_SampleLoaded = true;
-            //setParameterValue ( paramLoadSample, 1.0f );
+            ++samplesLoaded;
         } else {
-            bypass = true;
-            //setParameterValue ( paramLoadSample, 0.0f );
+            loadSample ( filepath, contents, false );
+        }
+    }
+
+    if ( strcmp ( key, "sampleRate" ) == 0 && *value != 0 ) {
+        const double rate = std::atof ( value );
+        if ( rate >= 1000 && rate <= 1000000 ) {
+            sliceRate = rate;
+            if ( active )
+                scaleSlices(); // otherwise the host may still set another rate
         }
     }
 
     if ( strcmp ( key, "filepathFromUI" ) == 0 ) {
-        if ( strcmp ( value, "empty" ) == 0 )
-            return;
-
-        filepath = value;
-        // load file in sample memory
-        if ( !loadSample ( filepath, true ) ) {
-            // sample loaded ok, slice it up and set bool
-            initPrograms();
-            getOnsets ();
-            if ( slicemode == RAW )
-                createSlicesRaw ();
-            else
-                createSlicesOnsets ();
-            bypass = false;
-            sig_SampleLoaded = true;
-
-            for (int i=1; i <16 ; i++)
-            {
-                Programs[i].a_slices[0].sliceStart=0;
-                Programs[i].a_slices[0].sliceEnd=sampleSize*sampleChannels;
-            }
-        } else {
-            bypass = true;
-            //setParameterValue ( paramLoadSample, 0.0f );
-        }
+        std::vector<uint8_t> contents;
+        if ( readFile ( value, contents ) )
+            loadSample ( value, contents, true );
     }
 
     if ( strcmp ( key, "slices" ) == 0 ) {
         const char* p = value;
         char * end;
-        bool start = true;
-
-        for ( int iValue = std::strtol ( p, &end,10 ), index = 0; p != end; iValue = std::strtol ( p, &end, 10 ) ) {
-            p = end;
-            if ( errno == ERANGE ) {
-                std::cout << "slices range error, got " << p << std::endl;
-                errno = 0;
-            }
-            if ( start )
-                Programs[programNumber].a_slices[index].sliceStart = iValue * sampleChannels;
-            else {
-                Programs[programNumber].a_slices[index].sliceEnd = iValue * sampleChannels;
-                index++;
-            }
-            start = !start;
+        program edited = Programs[programNumber];
+        for ( int index = 0; index < 256; ++index, p = end ) {
+            const long position = std::max ( 0L, std::min ( maxPosition, std::strtol ( p, &end, 10 ) ) );
+            if ( p == end )
+                break;
+            Slice& slice = edited.a_slices[index / 2];
+            ( index % 2 == 0 ? slice.sliceStart : slice.sliceEnd ) = std::min<long> ( maxPosition, position * sampleChannels );
         }
-
+        const Exclusive exclusive ( inUse );
+        std::copy_n ( edited.a_slices, 128, Programs[programNumber].a_slices );
     }
 
     if ( strcmp ( key, "storeprogram" ) == 0 ) {
-        const char* p = value;
-        char * end;
-        std::vector<int> v; // 0 = oldProgram, 1 = newProgram
-        for ( int iValue = std::strtol ( p, &end,10 ); p != end; iValue = std::strtol ( p, &end, 10 ) ) {
-            p = end;
-            if ( errno == ERANGE ) {
-                std::cout << "storeProgram range error, got " << p << std::endl;
-                errno = 0;
-            }
-            v.push_back ( iValue );
-        }
-        setProgram ( v[0],v[1] );
+        char* end;
+        const long oldProgram = std::strtol ( value, &end, 10 ), newProgram = std::strtol ( end, nullptr, 10 );
+        if ( oldProgram >= 0 && oldProgram < 16 && newProgram >= 0 && newProgram < 16 )
+            setProgram ( oldProgram, newProgram );
     }
 
     if ( strcmp ( key, "program00" ) == 0 ) {
@@ -661,11 +700,11 @@ void NinjasPlugin::setState ( const char* key, const char* value )
     }
 
     if ( strcmp ( key,  "programNumber" ) == 0 ) {
-        programNumber = std::stoi ( value );
+        programNumber = toNumber ( value, 0, 15 );
     }
 
     if ( strcmp ( key, "currentSlice" ) == 0 ) {
-        Programs[programNumber].currentSlice = std::stoi ( value );
+        Programs[programNumber].currentSlice = toNumber ( value, 0, 127 );
      }
 
     if ( strcmp ( key, "sig_SampleLoaded" ) == 0 ) {
@@ -738,6 +777,9 @@ float NinjasPlugin::getParameterValue ( uint32_t index ) const
     case paramProgramGrid:
         return_Value = programGrid;
         break;
+    case paramPlayMode:
+        return_Value = Programs[programNumber].a_slices[Programs[programNumber].currentSlice].playmode;
+        break;
     case paramPitchbendDepth:
         return_Value = pitchbendDepth/2;
     }
@@ -775,7 +817,7 @@ void NinjasPlugin::setParameterValue ( uint32_t index, float value )
         break;
     case paramSliceSensitivity:
         sliceSensitivity = value;
-        getOnsets();
+        ++onsetsWanted; // found on the main thread
         break;
     case paramProgramGrid:
         programGrid = value;
@@ -789,30 +831,38 @@ void NinjasPlugin::setParameterValue ( uint32_t index, float value )
         break;
     }
     case paramPitchbendDepth: {
-        pitchbendDepth = value*2;
+        pitchbendDepth = ( int ) value * 2;
         pitchbendStep  = 16384.0f / pitchbendDepth;
         break;
     }
     case paramOneShotForward: {
+        if ( value < 0.5f ) // a button: 0 is its rest, also in a state
+            break;
         Programs[programNumber].a_slices[Programs[programNumber].currentSlice].playmode = ONE_SHOT_FWD;
         break;
     }
     case paramOneShotReverse: {
+        if ( value < 0.5f ) // a button: 0 is its rest, also in a state
+            break;
         Programs[programNumber].a_slices[Programs[programNumber].currentSlice].playmode = ONE_SHOT_REV;
         break;
     }
     case paramLoopForward: {
+        if ( value < 0.5f ) // a button: 0 is its rest, also in a state
+            break;
         Programs[programNumber].a_slices[Programs[programNumber].currentSlice].playmode = LOOP_FWD;
         break;
     }
     case paramLoopReverse: {
+        if ( value < 0.5f ) // a button: 0 is its rest, also in a state
+            break;
         Programs[programNumber].a_slices[Programs[programNumber].currentSlice].playmode = LOOP_REV;
         break;
     }
     case paramLoadSample : 
         break;
     default:
-        std::cerr << "NinjasPlugin::setParameterValue unexpected parameter. index = " << index << "value = " <<value<< std::endl;
+        break;
     }
 } // setParameterValue
 
@@ -826,6 +876,23 @@ void NinjasPlugin::run ( const float**, float** outputs, uint32_t frames,       
     float* const outR = outputs[1];
     uint32_t framesDone = 0;
     uint32_t curEventIndex = 0; // index for midi event to process
+
+    // The main thread has the flag only while it copies a finished program or sample
+    bool isMine = false;
+    for ( int i = 0; i < 2000 && ! isMine; i++ )
+        isMine = ! inUse.test_and_set ( std::memory_order_acquire );
+    if ( ! isMine ) {
+        std::fill_n ( outL, frames, 0.0f );
+        std::fill_n ( outR, frames, 0.0f );
+        lostEvents = lostEvents || midiEventCount > 0;
+        return;
+    }
+    if ( lostEvents ) {
+        for ( Voice& voice : voices )
+            voice.adsr.adsr_stage = RELEASE;
+        lostEvents = false;
+    }
+
     while ( framesDone < frames ) { // we have frames to process !!
         if ( !bypass ) {
             // process any ready midi events
@@ -837,7 +904,7 @@ void NinjasPlugin::run ( const float**, float** outputs, uint32_t frames,       
                 int status = midiEvents[curEventIndex].data[0]; // midi status
                 // int channel = status & 0x0F ; // get midi channel
                 int message = status & 0xF0 ; // get midi message
-                int data1 = midiEvents[curEventIndex].data[1]; // note number
+                int data1 = midiEvents[curEventIndex].data[1] & 0x7f; // note number
                 int data2 = midiEvents[curEventIndex].data[2]; //
 
                 switch ( message ) {
@@ -853,15 +920,15 @@ void NinjasPlugin::run ( const float**, float** outputs, uint32_t frames,       
                 }
 
                 case 0x90 : { // note on
-                    //c4 is 60
-                    int index = ( data1 + 68 ) % 128;
-                    if ( index < 0 || index > Programs[programNumber].slices -1 ) {
-                        break;
-                    }
                     // if velocity == 0 it's actually a note off event
                     if (data2 == 0)
                     {
                         voices[data1].adsr.adsr_stage = stage_of_ADSR::RELEASE;
+                        break;
+                    }
+                    //c4 is 60
+                    int index = ( data1 + 68 ) % 128;
+                    if ( index < 0 || index > Programs[programNumber].slices -1 ) {
                         break;
                     }
                     // new note .. let's activate
@@ -901,12 +968,20 @@ void NinjasPlugin::run ( const float**, float** outputs, uint32_t frames,       
                     // set sig_currentSlice
                     sig_currentSlice = index;
                     Programs[programNumber].currentSlice = index;
+                    ++notesPlayed;
 
                     float transpose = ( pitchbend / pitchbendStep ) - ( pitchbendDepth/2 );
                     voices[data1].frameDelta=pow ( 2.0, transpose / 12.0 );
                     break;
 
                 } // case 0x90
+
+                case 0xb0: { // all sound off, all notes off
+                    if ( data1 == 120 || data1 == 123 )
+                        for ( Voice& voice : voices )
+                            voice.adsr.adsr_stage = RELEASE;
+                    break;
+                }
 
                 case 0xe0: { // pitchbend
                     pitchbend = ( data2 * 128 ) + data1;
@@ -934,11 +1009,13 @@ void NinjasPlugin::run ( const float**, float** outputs, uint32_t frames,       
                     int sliceStart = Programs[programNumber].a_slices[slice].sliceStart; //fix this !
                     int sliceEnd = Programs[programNumber].a_slices[slice].sliceEnd;
                     int pos = voices[i].playbackIndex;
-                    if ( ( sliceStart + pos ) > ( sampleVector.size()-sampleChannels ) ) {
+                    const int last = ( int ) sampleVector.size() - sampleChannels;
+                    if ( sliceStart + pos > last || sliceStart + pos < 0 ) {
                         pos = 0;
                     }
 
-                    float* sample = &sampleVector.at ( sliceStart+pos );
+                    // a state can have slices that aren't in the sample
+                    float* sample = &sampleVector[std::max ( 0, std::min ( last, sliceStart+pos ) )];
                     float sampleL { *sample };
                     float sampleR { * ( sample + ( sampleChannels -1 ) ) };
                     // process adsr to get the gain back
@@ -1051,8 +1128,10 @@ void NinjasPlugin::run ( const float**, float** outputs, uint32_t frames,       
                 mixer.rightChannel += 0;
                 ++mixer.samples;
             }
-            float left = mixer.leftChannel /   sqrt ( ( float ) mixer.samples );
-            float right = mixer.rightChannel / sqrt ( ( float ) mixer.samples );
+            // more than +40 dBFS is a fault in the sample
+            const float limit = 99.99999f;
+            float left = std::max ( -limit, std::min ( limit, mixer.leftChannel /   sqrtf ( ( float ) mixer.samples ) ) );
+            float right = std::max ( -limit, std::min ( limit, mixer.rightChannel / sqrtf ( ( float ) mixer.samples ) ) );
             // reset mixer
             mixer.samples = 0;
             mixer.leftChannel = 0.0f;
@@ -1068,28 +1147,33 @@ void NinjasPlugin::run ( const float**, float** outputs, uint32_t frames,       
         ++framesDone;
 
     }
+    inUse.clear ( std::memory_order_release );
 }// run()
 
 // slice funtions
 
-void NinjasPlugin::createSlicesRaw ()
+void NinjasPlugin::createSlicesRaw ( program& p )
 {
     for ( int s = 0 ; s < 128 ; s++ ) {
-        Programs[programNumber].a_slices[s].sliceStart = 0;
-        Programs[programNumber].a_slices[s].sliceEnd = 0;
+        p.a_slices[s].sliceStart = 0;
+        p.a_slices[s].sliceEnd = 0;
     }
 
-    long double sliceSize = ( long double ) ( sampleSize * sampleChannels ) / ( long double ) Programs[programNumber].slices;
-    for ( int i = 0 ; i < Programs[programNumber].slices; i++ ) {
-        Programs[programNumber].a_slices[i].sliceStart = ( int ) i * sliceSize;
-        Programs[programNumber].a_slices[i].sliceStart = Programs[programNumber].a_slices[i].sliceStart;
-        Programs[programNumber].a_slices[i].sliceEnd   = ( ( int ) ( i+1 ) * sliceSize ) - 1;
-        Programs[programNumber].a_slices[i].sliceEnd = Programs[programNumber].a_slices[i].sliceEnd;
+    long double sliceSize = ( long double ) ( sampleSize * sampleChannels ) / ( long double ) p.slices;
+    for ( int i = 0 ; i < p.slices; i++ ) {
+        p.a_slices[i].sliceStart = ( int ) i * sliceSize;
+        p.a_slices[i].sliceStart = p.a_slices[i].sliceStart;
+        p.a_slices[i].sliceEnd   = ( ( int ) ( i+1 ) * sliceSize ) - 1;
+        p.a_slices[i].sliceEnd = p.a_slices[i].sliceEnd;
     }
 }
 
 void NinjasPlugin::getOnsets ()
 {
+    const unsigned wanted = onsetsWanted;
+    if ( wanted == onsetsDone || sampleSize == 0 )
+        return;
+    onsetsDone = wanted;
     // temp sample vector
     std::vector<float> tmp_sample_vector;
     int hop_size = 256;
@@ -1099,7 +1183,7 @@ void NinjasPlugin::getOnsets ()
     ftable.length = hop_size;    // 2. set ftable length
     fvec_t * out = new_fvec ( 2 ); // output position
     if ( sampleChannels == 2 ) { // create mono sample
-        for ( int i=0, j=0 ; i <= sampleSize; i++ ) {
+        for ( int i=0, j=0 ; i < sampleSize; i++ ) {
             // sum to mono
             float sum_mono = ( sampleVector[j] + sampleVector[j+1] ) * 0.5f;
             tmp_sample_vector.push_back ( sum_mono );
@@ -1123,46 +1207,57 @@ void NinjasPlugin::getOnsets ()
     }
     
     del_aubio_onset ( onset );
+    del_fvec ( out );
 }
 
-void NinjasPlugin::createSlicesOnsets ()
+void NinjasPlugin::createSlicesOnsets ( program& p )
 {
     if ( sampleSize == 0 ) {
         return;
     }
-    long double sliceSize = ( long double ) sampleSize / ( long double ) Programs[programNumber].slices;
+    getOnsets(); // the sensitivity may be new
+    if ( onsets.empty() ) {
+        createSlicesRaw ( p );
+        return;
+    }
+    long double sliceSize = ( long double ) sampleSize / ( long double ) p.slices;
 
     // raw slicing
-    for ( int i = 0 ; i < Programs[programNumber].slices; i++ ) {
+    for ( int i = 0 ; i < p.slices; i++ ) {
         int64_t start = ( ( int ) i * sliceSize );
         int64_t end = ( ( ( int ) ( i+1 ) * sliceSize ) - 1 );
         // map to nearest onset
         int64_t onset_start = find_nearest ( onsets,start );
         int64_t onset_end = find_nearest ( onsets,end )-1;
 
-        Programs[programNumber].a_slices[i].sliceStart =  onset_start * sampleChannels ;
-        Programs[programNumber].a_slices[i].sliceEnd = onset_end * sampleChannels ;
+        p.a_slices[i].sliceStart =  onset_start * sampleChannels ;
+        p.a_slices[i].sliceEnd = onset_end * sampleChannels ;
         // set slice end of last slice to end of sample
-        if ( i == Programs[programNumber].slices -1 ) {
-            Programs[programNumber].a_slices[i].sliceEnd = end * sampleChannels ;
+        if ( i == p.slices -1 ) {
+            p.a_slices[i].sliceEnd = end * sampleChannels ;
         }
     }
     // purge zero lenght slices
 
     int totalSlices = 0;
-    Slice temp[Programs[programNumber].slices];
-    for ( int i = 0; i < Programs[programNumber].slices; i++ ) {
-        int64_t start = Programs[programNumber].a_slices[i].sliceStart;
-        int64_t end = Programs[programNumber].a_slices[i].sliceEnd;
+    Slice temp[128];
+    for ( int i = 0; i < p.slices; i++ ) {
+        int64_t start = p.a_slices[i].sliceStart;
+        int64_t end = p.a_slices[i].sliceEnd;
         int64_t length = end - start;
          if ( length > 0 ) {
-            temp[totalSlices]=Programs[programNumber].a_slices[i];
+            temp[totalSlices]=p.a_slices[i];
             totalSlices++;
         }
     }
-    Programs[programNumber].slices = totalSlices;
+    if ( totalSlices == 0 ) {
+        p.slices = 1;
+        createSlicesRaw ( p );
+        return;
+    }
+    p.slices = totalSlices;
     for ( int i = 0 ; i < totalSlices; i++ ) {
-        Programs[programNumber].a_slices[i]=temp[i];
+        p.a_slices[i]=temp[i];
     }
     //FIXME paramNumberOfSlices isn't updated
 }
@@ -1176,87 +1271,183 @@ int64_t NinjasPlugin::find_nearest ( std::vector<uint_t> & haystack, uint_t need
     return *std::min_element ( std::begin ( haystack ), std::end ( haystack ), distance_to_needle_comparator );
 }
 
-int NinjasPlugin::loadSample ( std::string fp, bool fromUser )
+bool NinjasPlugin::readFile ( [[maybe_unused]] const std::string& path, [[maybe_unused]] std::vector<uint8_t>& contents )
+{
+#if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
+    std::ifstream file ( path, std::ios::binary );
+    contents.assign ( std::istreambuf_iterator<char> ( file ), {} );
+    return ! contents.empty();
+#else
+    return false; // no files in a web page's plugin: the editor sends their contents
+#endif
+}
+
+bool NinjasPlugin::decodeSample ( const std::string& path, const std::vector<uint8_t>& contents, std::vector<float>& samples, int& channels, sf_count_t& frames )
 {
     int file_samplerate ( 0 );
+    if ( contents.empty() || contents.size() > maxFileSize )
+        return false;
+
     // get extension
-    std::string ext = fp.substr ( fp.find_last_of ( "." ) + 1 );
+    std::string ext = path.substr ( path.find_last_of ( "." ) + 1 );
     std::transform ( ext.begin(), ext.end(), ext.begin(), ::tolower );
-    
+
     if ( ext == "mp3" ) {
         mp3dec_t mp3d;
-        mp3dec_file_info_t info;
-        if ( mp3dec_load ( &mp3d, fp.c_str(), &info, NULL, NULL ) ) {
-            std::cout << "Can't load sample " << fp << std::endl;
-            return -1;
-        }
+        mp3dec_file_info_t info = {};
+        mp3dec_load_buf ( &mp3d, contents.data(), contents.size(), &info, NULL, NULL );
         file_samplerate = info.hz;
-        sampleChannels = info.channels;
-        // fill samplevector
-        sampleVector.clear();
-        for ( uint i =0 ; i < info.samples ; i++ ) {
-            sampleVector.push_back ( * ( info.buffer+i ) );
-
-        }
-
-        sampleSize = sampleVector.size() /sampleChannels;
+        channels = info.channels;
+        if ( info.buffer != nullptr && info.samples <= maxSamples )
+            samples.assign ( info.buffer, info.buffer + info.samples );
+        std::free ( info.buffer );
     } else {
-        SndfileHandle fileHandle ( fp, SFM_READ,  SF_FORMAT_WAV | SF_FORMAT_FLOAT, 2, 44100 );
-
-        // get the number of frames in the sample
-        sampleSize = fileHandle.frames();
-
-        if ( sampleSize == 0 ) {
-            //file doesn't exist or is of incompatible type, main handles the -1
-            std::cout << "Can't load sample " << fp << std::endl;
-            return -1;
+        MemoryFile file { contents, 0 };
+        SF_INFO info = {};
+        SNDFILE* const handle = sf_open_virtual ( &memoryIo, SFM_READ, &info, &file );
+        if ( handle == nullptr )
+            return false;
+        channels = info.channels;
+        file_samplerate = info.samplerate;
+        // in pieces: a damaged file can claim any length
+        std::vector<float> piece ( 16384 * channels );
+        while ( samples.size() <= maxSamples ) {
+            const sf_count_t count = sf_readf_float ( handle, piece.data(), 16384 );
+            if ( count <= 0 )
+                break;
+            samples.insert ( samples.end(), piece.begin(), piece.begin() + count * channels );
         }
-        // get some more info of the sample
-
-        sampleChannels = fileHandle.channels();
-        file_samplerate = fileHandle.samplerate();
-
-        // resize vector
-        sampleVector.resize ( sampleSize * sampleChannels );
-
-        // load sample memory in samplevector
-        fileHandle.read ( &sampleVector.at ( 0 ), sampleSize * sampleChannels );
+        sf_close ( handle );
     }
+
+    if ( channels < 1 || file_samplerate < 1 || samples.size() < ( size_t ) channels || samples.size() > maxSamples )
+        return false;
+    frames = samples.size() / channels;
+    samples.resize ( frames * channels );
+    for ( float& sample : samples )
+        sample = std::isfinite ( sample ) ? std::max ( -100.0f, std::min ( 100.0f, sample ) ) : 0.0f;
 
     // check if samplerate != host_samplerate
     if ( file_samplerate != samplerate ) {
-        // temporary sample vector
-        std::vector<float> tmp_sample_vector = sampleVector;
-
-        SRC_DATA src_data;
-        src_data.data_in = & tmp_sample_vector.at ( 0 );
+        std::vector<float> resampled;
+        SRC_DATA src_data = {};
+        src_data.data_in = samples.data();
+        src_data.input_frames = frames;
         src_data.src_ratio = samplerate / file_samplerate;
-        src_data.output_frames = sampleSize * src_data.src_ratio;
-
-        sampleVector.resize ( src_data.output_frames * sampleChannels );
-
-        src_data.data_out = & sampleVector.at ( 0 );
-        src_data.input_frames = sampleSize;
-
-        int err = src_simple ( & src_data, SRC_SINC_BEST_QUALITY, sampleChannels );
-        if ( err )
-            std::cout << "Samplerate error : src_simple err =" << err << std::endl;
-        sampleSize = src_data.output_frames_gen;
+        const double wanted = frames * src_data.src_ratio;
+        if ( wanted < 1 || wanted * channels > maxSamples )
+            return false;
+        src_data.output_frames = wanted;
+        resampled.resize ( src_data.output_frames * channels );
+        src_data.data_out = resampled.data();
+        if ( src_simple ( &src_data, SRC_SINC_BEST_QUALITY, channels ) != 0 || src_data.output_frames_gen < 1 )
+            return false;
+        frames = src_data.output_frames_gen;
+        samples.swap ( resampled );
     }
+    return true;
+}
 
+bool NinjasPlugin::loadSample ( const std::string& path, std::vector<uint8_t>& contents, bool fromUser )
+{
+    std::vector<float> samples;
+    int channels = 1;
+    sf_count_t frames = 0;
+    if ( ! decodeSample ( path, contents, samples, channels, frames ) )
+        return false; // what was there stays
 
+    {
+        const Exclusive exclusive ( inUse );
+        std::fill_n ( voices, 128, Voice() );
+        sampleVector.swap ( samples );
+        sampleChannels = channels;
+        sampleSize = frames;
+        if ( fromUser )
+            initPrograms();
+    }
+    sampleFile.swap ( contents );
+    filepath = path;
+    sliceRate = samplerate;
+    onsets.clear();
+    ++onsetsWanted;
+    getOnsets();
     if ( fromUser ) {
-        programNumber = 0;
-        createSlicesRaw();
-        for ( int p=1; p <16; p++ ) {
-            Programs[p]=Programs[0];
-        }
+        // one slice, whatever the mode
+        const Exclusive exclusive ( inUse );
+        for ( program& p : Programs )
+            createSlicesRaw ( p );
+        for ( int i = 1; i < 16; i++ )
+            Programs[i].a_slices[0].sliceEnd = sampleSize * sampleChannels;
+        ++programsLoaded;
     }
-    return 0;
+    bypass = false;
+    sig_SampleLoaded = true;
+    ++samplesLoaded;
+    return true;
+}
+
+void NinjasPlugin::unloadSample()
+{
+    // the data stays: often the same sample comes back
+    bypass = true;
+    {
+        const Exclusive exclusive ( inUse );
+        std::fill_n ( voices, 128, Voice() );
+    }
+    sliceRate = samplerate;
+    ++samplesLoaded;
+    ++programsLoaded;
+}
+
+void NinjasPlugin::activate()
+{
+    active = true;
+    scaleSlices();
+}
+
+void NinjasPlugin::deactivate()
+{
+    active = false;
+}
+
+void NinjasPlugin::sampleRateChanged ( double newSampleRate )
+{
+    samplerate = newSampleRate;
+    if ( bypass ) {
+        sampleFile.clear(); // its samples have the old rate
+        sliceRate = samplerate;
+        return;
+    }
+    const double oldRate = sliceRate;
+    std::vector<uint8_t> contents = sampleFile;
+    if ( loadSample ( filepath, contents, false ) )
+        sliceRate = oldRate; // activate() converts them
+    else
+        unloadSample();
+}
+
+void NinjasPlugin::scaleSlices()
+{
+    if ( bypass || sliceRate == samplerate )
+        return;
+    const double ratio = samplerate / sliceRate;
+    const auto scaled = [&] ( unsigned long position ) {
+        const unsigned long channels = sampleChannels;
+        return ( unsigned long ) std::min<double> ( maxPosition, std::round ( position / channels * ratio ) * channels + position % channels );
+    };
+    const Exclusive exclusive ( inUse );
+    for ( program& p : Programs )
+        for ( Slice& slice : p.a_slices ) {
+            slice.sliceStart = scaled ( slice.sliceStart );
+            slice.sliceEnd = scaled ( slice.sliceEnd );
+        }
+    sliceRate = samplerate;
+    ++programsLoaded;
 }
 
 void NinjasPlugin::setProgram ( int oldProgram, int newProgram )
 {
+    const Exclusive exclusive ( inUse );
     Programs[newProgram]=Programs[oldProgram];
 }
 void NinjasPlugin::initPrograms()
@@ -1305,61 +1496,44 @@ std::string NinjasPlugin::serializeProgram ( int program ) const
     return programsString;
 }
 
-void NinjasPlugin::deserializeProgram ( const int program, const char* string )
+void NinjasPlugin::deserializeProgram ( const int program_index, const char* string )
 {
     if ( strcmp ( string, "empty" ) == 0 ) {
         //     std::cout << "programsString is empty" << std::endl;
         return;
     }
     const char *p = string;
-    char *end;
-    float fValue;
-    for ( int iValue = std::strtol ( p, &end,10 ) ; p != end; iValue = std::strtol ( p, &end, 10 ) ) {
+    const auto number = [&p] ( long low, long high ) {
+        char* end;
+        const long value = std::strtol ( p, &end, 10 );
         p = end;
-        if ( errno == ERANGE ) {
-            std::cout << "deserializeProgram range error, got " << p << std::endl;
-            errno = 0;
-        }
-        // common
-        Programs[program].slices = iValue;
-
-        iValue = std::strtol ( p, &end,10 );
+        return std::max ( low, std::min ( high, value ) );
+    };
+    const auto fraction = [&p] ( float low ) {
+        char* end;
+        const float value = std::strtof ( p, &end );
         p = end;
-        Programs[program].currentSlice = iValue;
+        return toRange ( value, low, 1.0f );
+    };
 
-        // loop over slices
-        for ( int i=0; i < 128 ; i++ ) {
-            // slices
-            iValue = std::strtol ( p, &end,10 );
-            p = end;
-            Programs[program].a_slices[i].sliceStart = iValue;
-
-            iValue = std::strtol ( p, &end,10 );
-            p = end;
-            Programs[program].a_slices[i].sliceEnd = iValue;
-
-            iValue = std::strtol ( p, &end,10 );
-            p = end;
-            Programs[program].a_slices[i].playmode = static_cast<slicePlayMode> ( iValue );
-
-            // ADSR
-            fValue = std::strtof ( p, &end );
-            p = end;
-            Programs[program].Attack[i]= fValue;
-
-            fValue = std::strtof ( p, &end );
-            p = end;
-            Programs[program].Decay[i]= fValue;
-
-            fValue = std::strtof ( p, &end );
-            p = end;
-            Programs[program].Sustain[i]= fValue;
-
-            fValue = std::strtof ( p, &end );
-            p = end;
-            Programs[program].Release[i]= fValue;
-        }
+    program loaded = Programs[program_index];
+    loaded.slices = number ( 1, 128 );
+    loaded.currentSlice = number ( 0, 127 );
+    for ( int i=0; i < 128 ; i++ ) {
+        loaded.a_slices[i].sliceStart = number ( 0, maxPosition );
+        loaded.a_slices[i].sliceEnd = number ( 0, maxPosition );
+        loaded.a_slices[i].playmode = static_cast<slicePlayMode> ( number ( 0, 3 ) );
+        // ADSR
+        loaded.Attack[i] = fraction ( 0.001f );
+        loaded.Decay[i] = fraction ( 0.001f );
+        loaded.Sustain[i] = fraction ( 0.0f );
+        loaded.Release[i] = fraction ( 0.001f );
     }
+    if ( *string == 0 )
+        return;
+    const Exclusive exclusive ( inUse );
+    Programs[program_index] = loaded;
+    ++programsLoaded;
 }
 /* ------------------------------------------------------------------------------------------------------------
 * Plugin entry point, called by DPF to create a new plugin instance. */

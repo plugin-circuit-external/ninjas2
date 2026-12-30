@@ -23,18 +23,27 @@
 #include <iostream>
 #include <string>
 #include "DistrhoPluginInfo.h"
-#define MINIMP3_FLOAT_OUTPUT
-#include "minimp3_ex.h"
+#if ! DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
+#include "editor.h"
+#include <cstdio>
+#include <cstring>
+#endif
 
 START_NAMESPACE_DISTRHO
 
 // -----------------------------------------------------------------------------------------------------------
 NinjasUI::NinjasUI()
-    : UI ( 1000, 600 )
+    : UI ( 1000, 600, true )
 {
+#if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
     void* pi =  getPluginInstancePointer();
     plugin = static_cast<NinjasPlugin*> ( pi );
-    getParentWindow().addIdleCallback ( this );
+#else
+    plugin = &view;
+    messageUntil = 0;
+    ninjasUI = this;
+#endif
+    getApp().addIdleCallback ( this );
     samplerate = getSampleRate();
 
     // init is done after sample load
@@ -44,6 +53,12 @@ NinjasUI::NinjasUI()
     programNumber = plugin->programNumber;
     sliceButton = 0;
     slicemodeChanged = false;
+    slicemethod = false;
+    currentSlice = 0;
+    programGrid = 0;
+    lastClick = 0;
+    mouseX = mouseY = 0;
+    mouseMoveWaveform = false;
 
     // fonts
     loadSharedResources();
@@ -57,6 +72,7 @@ NinjasUI::NinjasUI()
     waveView.start = 0;
     waveView.end = 0;
     waveView.zoom = 1.0f;
+    waveView.max_zoom = 1.0f;
     display.setSize ( display_width,display_height );
     display.setPos ( display_left,display_top );
 
@@ -70,22 +86,20 @@ NinjasUI::NinjasUI()
     const Size<uint> spinboxSize = Size<uint> ( 48,76 );
     const Color ninjasColor = Color ( 222,205,135,255 );
 
-    Window &window = getParentWindow();
-
     // slice number selector
-    fSpinBoxSlices = new SpinBox ( window, spinboxSize );
+    fSpinBoxSlices = new SpinBox ( this, spinboxSize );
     fSpinBoxSlices->setId ( paramNumberOfSlices );
     fSpinBoxSlices->setRange ( 1.0f, 128.0f );
     fSpinBoxSlices->setStep ( 1.0f );
     fSpinBoxSlices->setCallback ( this );
 
-    fKnobSliceSensitivity = new VolumeKnob ( window, knobSizeSmall );
+    fKnobSliceSensitivity = new VolumeKnob ( this, knobSizeSmall );
     fKnobSliceSensitivity->setId ( paramSliceSensitivity );
     fKnobSliceSensitivity->setRange ( 0.001f, 1.0f );
     fKnobSliceSensitivity->setColor ( ninjasColor );
     fKnobSliceSensitivity->setCallback ( this );
 
-    fSliceButton = new TextButton ( window, Size<uint> ( 48,30 ) );
+    fSliceButton = new TextButton ( this, Size<uint> ( 48,30 ) );
     fSliceButton->setId ( widgetSliceButton );
     fSliceButton->setText ( "Slice" );
     fSliceButton->setFontSize ( 14.0f );
@@ -93,31 +107,31 @@ NinjasUI::NinjasUI()
     fSliceButton->setMargin ( Margin ( 5,0,7,0 ) );
     fSliceButton->setCallback ( this );
 
-    fKnobAttack = new VolumeKnob ( window, knobSize );
+    fKnobAttack = new VolumeKnob ( this, knobSize );
     fKnobAttack->setId ( paramAttack );
     fKnobAttack->setRange ( 0.001f, 1.0f );
     fKnobAttack->setColor ( ninjasColor );
     fKnobAttack->setCallback ( this );
 
-    fKnobDecay = new VolumeKnob ( window, knobSize );
+    fKnobDecay = new VolumeKnob ( this, knobSize );
     fKnobDecay->setId ( paramDecay );
     fKnobDecay->setRange ( 0.001f, 1.0f );
     fKnobDecay->setColor ( ninjasColor );
     fKnobDecay->setCallback ( this );
 
-    fKnobSustain = new VolumeKnob ( window, knobSize );
+    fKnobSustain = new VolumeKnob ( this, knobSize );
     fKnobSustain->setId ( paramSustain );
     fKnobSustain->setRange ( 0.0f, 1.0f );
     fKnobSustain->setColor ( ninjasColor );
     fKnobSustain->setCallback ( this );
 
-    fKnobRelease = new VolumeKnob ( window, knobSize );
+    fKnobRelease = new VolumeKnob ( this, knobSize );
     fKnobRelease->setId ( paramRelease );
     fKnobRelease->setRange ( 0.001f, 1.0f );
     fKnobRelease->setColor ( ninjasColor );
     fKnobRelease->setCallback ( this );
 
-    fSpinBoxPitchBendDepth= new SpinBox ( window,spinboxSize );
+    fSpinBoxPitchBendDepth= new SpinBox ( this, spinboxSize );
     fSpinBoxPitchBendDepth->setId ( paramPitchbendDepth );
     //fSpinBoxPitchBendDepth->setValue()
     fSpinBoxPitchBendDepth->setStep ( 1.0f );
@@ -128,27 +142,27 @@ NinjasUI::NinjasUI()
 
     //slider TODO make tripolar switch | RAW | ONSETS | MANUAL |
 
-    fSliceModeSlider = new BipolarModeSwitch ( window, Size<uint> ( 20, 40 ) );
+    fSliceModeSlider = new BipolarModeSwitch ( this, Size<uint> ( 20, 40 ) );
     fSliceModeSlider->setCallback ( this );
     fSliceModeSlider->setId ( paramSliceMode );
 
-    fLabelsBoxSliceModeSlider = new GlowingLabelsBox ( window, Size<uint> ( 58, 42 ) );
+    fLabelsBoxSliceModeSlider = new GlowingLabelsBox ( this, Size<uint> ( 58, 42 ) );
     fLabelsBoxSliceModeSlider->setLabels ( {"RAW", "ONSETS"} );
-    fLabelsBoxSliceSensitivity = new GlowingLabelsBox ( window, Size<uint> ( 84, 21 ) );
+    fLabelsBoxSliceSensitivity = new GlowingLabelsBox ( this, Size<uint> ( 84, 21 ) );
     fLabelsBoxSliceSensitivity->setLabels ( {"SENSITIVITY" } );
 
-    fFilePathBox = new LabelBox( window, Size<uint>(600,33));
+    fFilePathBox = new LabelBox( this, Size<uint>(600,33));
     fFilePathBox->setFontSize(18);
     fFilePathBox->setText("no sample loaded");
     fFilePathBox->setBoxColor(Color(77,77,77));
     fFilePathBox->setBorderColor(Color(144,0,0));
     fFilePathBox->setTextColor(Color(249,249,249));
 
-    fFileOpenButton = new TextButton ( window, Size<uint>(43,34));
+    fFileOpenButton = new TextButton ( this, Size<uint>(43,34));
     fFileOpenButton->setId ( paramLoadSample );
     fFileOpenButton->setFontSize ( 24.0f );
     fFileOpenButton->setFontId(1);
-    fFileOpenButton->setText(u8"\xEF\x81\xBC");
+    fFileOpenButton->setText("\xEF\x81\xBC");
     fFileOpenButton->setTextColor ( Color(255,255,255,255) );
     fFileOpenButton->setCallback ( this );
     // switches
@@ -159,36 +173,36 @@ NinjasUI::NinjasUI()
     const Size<uint> gridSize = Size<uint> ( 30, 30 );
 
 
-    fSwitchFwd = new PlayModeSwitch ( window, switchSize );
+    fSwitchFwd = new PlayModeSwitch ( this, switchSize );
     fSwitchFwd->setId ( widgetSwitchFwd );
-    fSwitchFwd->setLabel ( u8"\xEF\x81\x90" ); // see
+    fSwitchFwd->setLabel ( "\xEF\x81\x90" ); // see
     fSwitchFwd->setCallback ( this );
 
 
-    fSwitchRev = new PlayModeSwitch ( window, switchSize );
+    fSwitchRev = new PlayModeSwitch ( this, switchSize );
     fSwitchRev->setId ( widgetSwitchRev );
-    fSwitchRev->setLabel ( u8"\xEF\x81\x89" );
+    fSwitchRev->setLabel ( "\xEF\x81\x89" );
     fSwitchRev->setCallback ( this );
 
-    fSwitchLoopFwd = new PlayModeSwitch ( window, switchSize );
+    fSwitchLoopFwd = new PlayModeSwitch ( this, switchSize );
     fSwitchLoopFwd->setId ( widgetSwitchLoopFwd );
-    fSwitchLoopFwd->setLabel ( u8"\xEF\x80\x9E" );
+    fSwitchLoopFwd->setLabel ( "\xEF\x80\x9E" );
     fSwitchLoopFwd->setCallback ( this );
 
-    fSwitchLoopRev = new PlayModeSwitch ( window, switchSize );
+    fSwitchLoopRev = new PlayModeSwitch ( this, switchSize );
     fSwitchLoopRev->setId ( widgetSwitchLoopRev );
-    fSwitchLoopRev->setLabel ( u8"\xEF\x83\xA2" );
+    fSwitchLoopRev->setLabel ( "\xEF\x83\xA2" );
     fSwitchLoopRev->setCallback ( this );
 
     // grid
     for ( int i = 0; i < 16; ++i ) {
-        fGrid[i] = new StateSwitch ( window, gridSize );
+        fGrid[i] = new StateSwitch ( this, gridSize );
         fGrid[i]->setId ( paramCount+i );
         fGrid[i]->setCallback ( this );
         fGrid[i]->setDown ( programNumber == i );
     }
 
-    fPianoKeyboard = new PianoKeyboard( window, 60-3*12, 60+3*12+11);
+    fPianoKeyboard = new PianoKeyboard( this, 60-3*12, 60+3*12+11);
     fPianoKeyboard->setId( widgetPianoKeyboard );
     fPianoKeyboard->setSize(924,54);
     fPianoKeyboard->setCallback( this );
@@ -198,10 +212,6 @@ NinjasUI::NinjasUI()
     // logos
     imgNinjasLogo = createImageFromMemory ( ( uchar* ) Ninjas2Resources::ninjas2logoData,Ninjas2Resources::ninjas2logoDataSize,1 );
     imgClearlyBroken = createImageFromMemory ( ( uchar* ) Ninjas2Resources::ClearlyBrokenData,Ninjas2Resources::ClearlyBrokenDataSize,1 );
-    // for debugging , autoload sample
-    /*loadSample ( String ( "/home/rob/git/ninjas2/plugins/Ninjas2/Drumloop4.wav" ) );
-      uiFileBrowserSelected("/home/rob/git/ninjas2/plugins/Ninjas2/Drumloop4.wav");
-    */
     if ( !plugin->bypass ) {
         loadSample ( false );
         directory = dirnameOf(plugin->filepath);
@@ -344,28 +354,16 @@ void NinjasUI::parameterChanged ( uint32_t index, float value )
         programGrid = value;
         ProgramGrid ( value );
         break;
+#if ! DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
+    case paramProgramNumber:
+    case paramSigSampleLoaded:
+    case paramSigLoadProgram:
+    case paramCurrentSlice:
+        break; // see receive()
+#else
     case paramProgramNumber: {
         if ( ( int ) value != programNumber ) {
-            programNumber = value;
-            getProgram ( programNumber );
-            if (slices > 1) {
-                fPianoKeyboard->setActiveKeyIndicator((currentSlice + 60) % 128);
-            }
-            else
-            {
-                if (slices == 1)
-                {
-                    // only one slice, do not indicate active key
-                    fPianoKeyboard->setActiveKeyIndicator( 128 );
-                }
-                else
-                {
-                    // set basenote as active key
-                    fPianoKeyboard->setActiveKeyIndicator( 60 );
-                }
-            }
-            fPianoKeyboard->setSlices(slices);
-
+            showProgram ( value );
         }
         break;
     }
@@ -389,18 +387,12 @@ void NinjasUI::parameterChanged ( uint32_t index, float value )
 
     case paramCurrentSlice: {
         if ( ( int ) value != -1  && !mouseEditSlice ) {
-            currentSlice = std::min ( ( int ) value,slices-1 );
             setState ( "sig_CurrentSlice", "-1" );
-            recallSliceSettings ( currentSlice );
-            if (slices > 1)
-            {
-                const uint nn = (currentSlice + 60 ) % 128;
-                fPianoKeyboard->setActiveKeyIndicator(nn);
-            }
-            repaint();
+            showPlayedSlice ( value );
         }
         break;
     }
+#endif
 
     case paramPitchbendDepth: {
         fSpinBoxPitchBendDepth->setValue ( value );
@@ -408,6 +400,171 @@ void NinjasUI::parameterChanged ( uint32_t index, float value )
     }
     // repaint();
 }
+
+void NinjasUI::showProgram ( int program )
+{
+    programNumber = program;
+    getProgram ( programNumber );
+    if (slices > 1) {
+        fPianoKeyboard->setActiveKeyIndicator((currentSlice + 60) % 128);
+    }
+    else
+    {
+        if (slices == 1)
+        {
+            // only one slice, do not indicate active key
+            fPianoKeyboard->setActiveKeyIndicator( 128 );
+        }
+        else
+        {
+            // set basenote as active key
+            fPianoKeyboard->setActiveKeyIndicator( 60 );
+        }
+    }
+    fPianoKeyboard->setSlices(slices);
+
+}
+
+void NinjasUI::showPlayedSlice ( int slice )
+{
+    currentSlice = std::min ( slice,slices-1 );
+    recallSliceSettings ( currentSlice );
+    if (slices > 1)
+    {
+        const uint nn = (currentSlice + 60 ) % 128;
+        fPianoKeyboard->setActiveKeyIndicator(nn);
+    }
+    repaint();
+}
+
+#if ! DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
+NinjasUI* NinjasUI::ninjasUI = nullptr;
+
+void NinjasUI::receive ( uint8_t type, const uint8_t* data, size_t size )
+{
+    using namespace ninjas_link;
+    switch ( type ) {
+    case sampleBegin: {
+        SampleHeader header;
+        if ( size < sizeof ( header ) )
+            break;
+        std::memcpy ( &header, data, sizeof ( header ) );
+        view.filepath.assign ( reinterpret_cast<const char*> ( data ) + sizeof ( header ), size - sizeof ( header ) );
+        view.sampleSize = header.frames;
+        view.sampleChannels = header.channels;
+        samplerate = header.sampleRate;
+        view.bypass = header.frames == 0;
+        view.waveform.clear();
+        view.onsets.clear();
+        messageUntil = 0;
+        showFileName();
+        if ( view.bypass ) {
+            sample_is_loaded = false;
+            waveform.clear();
+            repaint();
+        }
+        break;
+    }
+    case sampleData: {
+        const size_t old = view.waveform.size();
+        if ( old + size / 2 > ( size_t ) view.sampleSize )
+            break;
+        view.waveform.resize ( old + size / 2 );
+        std::memcpy ( view.waveform.data() + old, data, size / 2 * 2 );
+        if ( view.waveform.size() == ( size_t ) view.sampleSize )
+            loadSample ( false );
+        break;
+    }
+    case ninjas_link::program: {
+        uint32_t index;
+        if ( size != 4 + sizeof ( Program ) )
+            break;
+        std::memcpy ( &index, data, 4 );
+        if ( index < 16 )
+            std::memcpy ( static_cast<void*> ( &view.Programs[index] ), data + 4, sizeof ( Program ) );
+        break;
+    }
+    case ninjas_link::onsets:
+        view.onsets.resize ( size / 4 );
+        std::memcpy ( view.onsets.data(), data, size / 4 * 4 );
+        getOnsets();
+        repaint();
+        break;
+    case status: {
+        Status status;
+        if ( size != sizeof ( status ) )
+            break;
+        std::memcpy ( &status, data, size );
+        view.programNumber = status.programNumber;
+        if ( status.programNumber != programNumber || status.reload )
+            showProgram ( status.programNumber );
+        break;
+    }
+    case note: {
+        int32_t slice;
+        std::memcpy ( &slice, data, 4 );
+        if ( !mouseEditSlice )
+            showPlayedSlice ( slice );
+        break;
+    }
+    case voices:
+        for ( auto& voice : view.voices )
+            voice.active = false;
+        for ( ; size >= sizeof ( Voice ); size -= sizeof ( Voice ), data += sizeof ( Voice ) ) {
+            Voice voice;
+            std::memcpy ( &voice, data, sizeof ( voice ) );
+            auto& shown = view.voices[voice.key & 127];
+            shown.active = true;
+            shown.notenumber = voice.notenumber & 127;
+            shown.playbackIndex = voice.playbackIndex;
+            shown.adsr.adsr_gain = voice.adsr_gain;
+        }
+        repaint();
+        break;
+    case message:
+        showMessage ( "Can't load " + std::string ( reinterpret_cast<const char*> ( data ), size ) );
+        break;
+    }
+}
+
+void NinjasUI::showFileName()
+{
+    fFilePathBox->setText ( view.filepath.empty() ? "no sample loaded" : view.bypass ? "not found: " + view.filepath : view.filepath );
+    fFilePathBox->repaint();
+}
+
+void NinjasUI::showMessage ( const std::string& text )
+{
+    fFilePathBox->setText ( text );
+    fFilePathBox->repaint();
+    messageUntil = d_gettime_ms() + 4000;
+}
+
+/** The dialog has put the file into the page's own memory, where the plugin can't read it. */
+void NinjasUI::sendFile ( const char* filename )
+{
+    const std::string path = filename, name = path.substr ( path.find_last_of ( '/' ) + 1 );
+    std::vector<char> frame;
+    if ( std::FILE* const file = std::fopen ( filename, "rb" ) ) {
+        std::fseek ( file, 0, SEEK_END );
+        const uint32_t size = std::ftell ( file );
+        std::rewind ( file );
+        if ( size > 0 && size <= ninjas_link::maxFileSize ) {
+            frame.resize ( 4 + name.size() );
+            std::memcpy ( frame.data(), &size, 4 );
+            std::memcpy ( frame.data() + 4, name.data(), name.size() );
+            wclap_dpf::sendToPlugin ( ninjas_link::fileBegin, frame.data(), frame.size() );
+            frame.resize ( ninjas_link::pieceSize );
+            while ( const size_t count = std::fread ( frame.data(), 1, frame.size(), file ) )
+                wclap_dpf::sendToPlugin ( ninjas_link::fileData, frame.data(), count );
+        } else {
+            showMessage ( ( size == 0 ? "Can't load " : "Larger than 64 MB: " ) + name );
+        }
+        std::fclose ( file );
+    }
+    std::remove ( filename );
+}
+#endif
 
 void NinjasUI::stateChanged ( const char* key, const char* value )
 {
@@ -418,7 +575,7 @@ void NinjasUI::stateChanged ( const char* key, const char* value )
 
     if ( std::strcmp ( key, "currentSlice" ) == 0 )  {
         if ( std::strcmp ( value, "empty" ) ) {
-            currentSlice = std::stoi ( value );
+            currentSlice = std::max ( 0, std::min ( 127, std::atoi ( value ) ) );
             recallSliceSettings ( currentSlice );
 
         }
@@ -437,8 +594,12 @@ void NinjasUI::uiFileBrowserSelected ( const char* filename )
     if ( filename != nullptr ) {
         // if a file was selected, tell DSP
         directory = dirnameOf ( filename );
+#if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
         setState ( "filepathFromUI", filename );
         fFilePathBox->setText(filename);
+#else
+        sendFile ( filename );
+#endif
 
         //   loadSample ( String ( filename ), true );
     }
@@ -567,8 +728,8 @@ void NinjasUI::nanoSwitchClicked ( NanoSwitch* nanoSwitch, const MouseEvent &ev 
     case widgetSwitchFwd: {
         p_playMode[currentSlice] = ONE_SHOT_FWD;
         editParameter ( paramOneShotForward, true );
-        fwd = !fwd;
-        setParameterValue ( paramOneShotForward, fwd );
+        setParameterValue ( paramOneShotForward, 1 );
+        setParameterValue ( paramOneShotForward, 0 );
         fSwitchFwd->setDown ( true );
         fSwitchRev->setDown ( false );
         fSwitchLoopFwd->setDown ( false );
@@ -579,8 +740,8 @@ void NinjasUI::nanoSwitchClicked ( NanoSwitch* nanoSwitch, const MouseEvent &ev 
     case widgetSwitchRev: {
         p_playMode[currentSlice] = ONE_SHOT_REV;
         editParameter ( paramOneShotReverse, true );
-        rev = !rev;
-        setParameterValue ( paramOneShotReverse, rev );
+        setParameterValue ( paramOneShotReverse, 1 );
+        setParameterValue ( paramOneShotReverse, 0 );
         fSwitchFwd->setDown ( false );
         fSwitchRev->setDown ( true );
         fSwitchLoopFwd->setDown ( false );
@@ -592,8 +753,8 @@ void NinjasUI::nanoSwitchClicked ( NanoSwitch* nanoSwitch, const MouseEvent &ev 
     case widgetSwitchLoopFwd: {
         p_playMode[currentSlice] = LOOP_FWD;
         editParameter ( paramLoopForward, true );
-        loop = !loop;
-        setParameterValue ( paramLoopForward, loop );
+        setParameterValue ( paramLoopForward, 1 );
+        setParameterValue ( paramLoopForward, 0 );
         fSwitchFwd->setDown ( false );
         fSwitchRev->setDown ( false );
         fSwitchLoopFwd->setDown ( true );
@@ -604,8 +765,8 @@ void NinjasUI::nanoSwitchClicked ( NanoSwitch* nanoSwitch, const MouseEvent &ev 
     case widgetSwitchLoopRev: {
         p_playMode[currentSlice] = LOOP_REV;
         editParameter ( paramLoopReverse, true );
-        loop_rev = !loop_rev;
-        setParameterValue ( paramLoopReverse, loop_rev );
+        setParameterValue ( paramLoopReverse, 1 );
+        setParameterValue ( paramLoopReverse, 0 );
         fSwitchFwd->setDown ( false );
         fSwitchRev->setDown ( false );
         fSwitchLoopFwd->setDown ( false );
@@ -625,8 +786,8 @@ void NinjasUI::nanoSwitchClicked ( NanoSwitch* nanoSwitch, const MouseEvent &ev 
     case paramLoadSample: {
         filebrowseropts.title = "Load audio file";
         filebrowseropts.startDir = directory.c_str();
-        filebrowseropts.buttons.showPlaces = 2;
-        getParentWindow().openFileBrowser ( filebrowseropts );
+        filebrowseropts.buttons.showPlaces = FileBrowserOptions::kButtonVisibleChecked;
+        openFileBrowser ( filebrowseropts );
         break;
     }
 
@@ -673,7 +834,12 @@ void NinjasUI::nanoButtonClicked ( NanoButton* nanoButton )
             editParameter ( paramNumberOfSlices,true );
             setParameterValue ( paramNumberOfSlices, slices );
             editParameter ( paramNumberOfSlices,false );
+#if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
             setState ( "sliceButton","true" );
+#else
+            const ninjas_link::SliceRequest request { slices, slicemethod };
+            wclap_dpf::sendToPlugin ( ninjas_link::slice, &request, sizeof ( request ) );
+#endif
             //setState ( "paramSigLoadProgram", "true" ) ;
             setProgramGrid ( programNumber );
             slicemodeChanged=false;
@@ -703,8 +869,8 @@ void NinjasUI::nanoButtonClicked ( NanoButton* nanoButton )
     case paramLoadSample: {
         filebrowseropts.title = "Load audio file";
         filebrowseropts.startDir = directory.c_str();
-        filebrowseropts.buttons.showPlaces = 2;
-        getParentWindow().openFileBrowser ( filebrowseropts );
+        filebrowseropts.buttons.showPlaces = FileBrowserOptions::kButtonVisibleChecked;
+        openFileBrowser ( filebrowseropts );
         break;
 
     }
@@ -861,11 +1027,20 @@ void NinjasUI::onNanoDisplay()
     fillPaint ( cb_paint );
     fill();
     closePath();
+
+    reset(); // the widgets draw in the same context and expect its defaults
 }
 
 
 void NinjasUI::idleCallback()
 {
+#if ! DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
+    if ( messageUntil != 0 && d_gettime_ms() >= messageUntil ) {
+        messageUntil = 0;
+        showFileName();
+    }
+    return; // receive() repaints
+#endif
     int needRepaint {0};
     for ( int i=0; i < 128; i++ ) {
         needRepaint += plugin->voices[i].active;
@@ -912,7 +1087,10 @@ void NinjasUI::drawWaveform()
         fIndex = float ( waveView.start ) + ( float ( i ) * samples_per_pixel );
         iIndex = fIndex;
         colorflip = sampleIsInSlice ( iIndex );
-        auto minmax = std::minmax_element ( waveform.begin() + iIndex, waveform.begin() + iIndex + int ( samples_per_pixel ) );
+        iIndex = std::min<uint> ( iIndex, waveform.size() - 1 );
+        auto minmax = std::minmax_element ( waveform.begin() + iIndex, waveform.begin() + std::min<size_t> ( waveform.size(), iIndex + int ( samples_per_pixel ) ) );
+        if ( minmax.first == waveform.end() ) // more pixels than samples
+            minmax = { waveform.begin() + iIndex, waveform.begin() + iIndex };
         uint16_t min = *minmax.first + display_center;
         uint16_t max = *minmax.second + display_center;
 
@@ -1213,10 +1391,12 @@ void NinjasUI::loadSample ( bool fromUser )
     // sample data
     waveform.clear();
     int size = plugin->sampleSize;
+    sampleSize = size;
 
     sample_is_loaded = true;
     //fSwitchLoadSample->setDown ( true );
     sampleChannels = plugin->sampleChannels;
+#if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
     float maxSample = getMaxSample(plugin->sampleVector);
     float ratio = maxSample > 1.0f ? 1.0f/maxSample : 1.0f;
 
@@ -1233,6 +1413,10 @@ void NinjasUI::loadSample ( bool fromUser )
             waveform[i] =  plugin->sampleVector[i] * ratio *  float(display_height / 2);
         }
     }
+#else
+    waveform.swap ( view.waveform );
+    view.waveform.clear();
+#endif
     waveView.start = 0;
     waveView.end =waveform.size();
     waveView.zoom = 1.0f;
@@ -1256,7 +1440,9 @@ void NinjasUI::loadSample ( bool fromUser )
     getProgram( 0);
     fSpinBoxSlices->setDigitsColor(false);
     repaint();
+#if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
     setState ( "sig_SampleLoaded", "false" );
+#endif
     fPianoKeyboard->setSlices(1);
     return;
 
@@ -1286,7 +1472,7 @@ void NinjasUI::getOnsets()
 void NinjasUI::getVisibleSlices ( int &firstSlice, int &lastSlice )
 {
     // find first slice in view
-    while ( a_slices[firstSlice].sliceEnd < waveView.start ) {
+    while ( firstSlice < slices - 1 && a_slices[firstSlice].sliceEnd < waveView.start ) {
         firstSlice++;
     }
     // find last slice in view
@@ -1309,7 +1495,8 @@ bool NinjasUI::sampleIsInSlice ( unsigned long int sample )
 
 void NinjasUI::createSlicesOnsets ()
 {
-    if ( sampleSize == 0 ) {
+    if ( sampleSize == 0 || onsets.empty() ) {
+        createSlicesRaw();
         return;
     }
     long double sliceSize = ( long double ) sampleSize / ( long double ) slices;
@@ -1444,7 +1631,7 @@ void NinjasUI::removeSlice ( const int targetSlice )
     if (slices <= 1)
         return;
     a_slices[targetSlice].sliceEnd = a_slices[targetSlice + 1].sliceEnd;
-    for (int i = targetSlice + 1 ; i <= slices ; i++) {
+    for (int i = targetSlice + 1 ; i <= slices && i < 127 ; i++) {
         a_slices[i].sliceStart = a_slices[i + 1].sliceStart;
         a_slices[i].sliceEnd = a_slices[i + 1].sliceEnd;
     }
@@ -1497,8 +1684,22 @@ void NinjasUI::insertSlice ( const int targetSlice, const int position )
 }
 
 
-bool NinjasUI::onMouse ( const MouseEvent& ev )
+/** DGL scales the drawing and the events of widgets, but not those of the whole window. */
+template <class Event>
+Event NinjasUI::unscaled ( Event event ) const
 {
+    const double scale = getWindow().getWidth() / double ( DISTRHO_UI_DEFAULT_WIDTH );
+    event.pos = event.absolutePos = Point<double> ( event.pos.getX() / scale, event.pos.getY() / scale );
+    return event;
+}
+
+bool NinjasUI::onMouse ( const MouseEvent& event )
+{
+    // the widgets first, they lie above
+    if ( UI::onMouse ( event ) )
+        return true;
+    const MouseEvent ev = unscaled ( event );
+
     // check if mouse in waveform display
     mouseX = ev.pos.getX();
     mouseY = ev.pos.getY();
@@ -1558,12 +1759,12 @@ bool NinjasUI::onMouse ( const MouseEvent& ev )
     }
 
     if ( !mouseDragging ) {
-        if ( ev.press && ev.button == 2 ) { // middle click
+        if ( ev.press && ev.button == kMouseButtonMiddle ) { // middle click
             mouseDragging = true;
             mouseMoveWaveform = true;
             mouseX = ev.pos.getX()-display_left;
         }
-        if ( ev.press && ev.button == 1 && sample_is_loaded ) { // left click
+        if ( ev.press && ev.button == kMouseButtonLeft && sample_is_loaded ) { // left click
             mouseDragging = true;
             mouseMoveWaveform = false;
             mouseX = ev.pos.getX()-display_left;
@@ -1588,8 +1789,13 @@ bool NinjasUI::onMouse ( const MouseEvent& ev )
     return false;
 }
 
-bool NinjasUI::onScroll ( const ScrollEvent& ev )
+bool NinjasUI::onScroll ( const ScrollEvent& event )
 {
+    // the widgets first, they lie above
+    if ( UI::onScroll ( event ) )
+        return true;
+    const ScrollEvent ev = unscaled ( event );
+
     // is the pointer in the display
     int x = ev.pos.getX();
     int y = ev.pos.getY();
@@ -1660,8 +1866,13 @@ bool NinjasUI::onScroll ( const ScrollEvent& ev )
     return true;
 }
 
-bool NinjasUI::onMotion ( const MotionEvent& ev )
+bool NinjasUI::onMotion ( const MotionEvent& event )
 {
+    // the widgets first, they lie above
+    if ( UI::onMotion ( event ) )
+        return true;
+    const MotionEvent ev = unscaled ( event );
+
     if ( !mouseDragging ) {
         return false;
     }
@@ -1916,6 +2127,17 @@ void NinjasUI::getProgram ( int program )
 
 /* ------------------------------------------------------------------------------------------------------------
  * UI entry point, called by DPF to create a new UI instance. */
+
+#if ! DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
+END_NAMESPACE_DISTRHO
+
+void wclap_dpf::receiveFromPlugin ( uint8_t type, const uint8_t* data, size_t size )
+{
+    DISTRHO_NAMESPACE::NinjasUI::ninjasUI->receive ( type, data, size );
+}
+
+START_NAMESPACE_DISTRHO
+#endif
 
 UI* createUI()
 {

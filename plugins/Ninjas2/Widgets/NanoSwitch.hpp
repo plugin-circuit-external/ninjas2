@@ -34,8 +34,7 @@ class NanoSwitch : public WolfWidget
         virtual void nanoSwitchClicked(NanoSwitch *nanoSwitch, const MouseEvent &ev) = 0;
     };
 
-    explicit NanoSwitch(Window &parent, Size<uint> size) noexcept;
-    explicit NanoSwitch(NanoWidget *widget, Size<uint> size) noexcept;
+    explicit NanoSwitch(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
 
     bool isDown() const noexcept;
     void setDown(bool down) noexcept;

@@ -30,8 +30,7 @@ START_NAMESPACE_DISTRHO
 class GlowingLabelsBox : public LabelContainer
 {
   public:
-    explicit GlowingLabelsBox(Window &parent, Size<uint> size) noexcept;
-    explicit GlowingLabelsBox(NanoWidget *widget, Size<uint> size) noexcept;
+    explicit GlowingLabelsBox(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
 
   protected:
     void onNanoDisplay() override;

@@ -20,16 +20,16 @@
 #ifndef WOLF_WIDGET_HPP_INCLUDED
 #define WOLF_WIDGET_HPP_INCLUDED
 
+#include "Application.hpp"
 #include "Widget.hpp"
 #include "NanoVG.hpp"
 
 START_NAMESPACE_DISTRHO
 
-class WolfWidget : public NanoWidget
+class WolfWidget : public NanoSubWidget
 {
 public:
-  WolfWidget(Window &parent) noexcept;
-  WolfWidget(NanoWidget *widget) noexcept;
+  WolfWidget(NanoTopLevelWidget *parent) noexcept;
 
   void setDescription(const char *description);
   const char *getDescription();

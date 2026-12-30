@@ -43,8 +43,7 @@ public:
         kNanoStateDown
     };
 
-    explicit NanoButton(Window& parent, Size<uint> size) noexcept;
-    explicit NanoButton(NanoWidget* widget, Size<uint> size) noexcept;
+    explicit NanoButton(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
 
     void setCallback(Callback* callback) noexcept;
 

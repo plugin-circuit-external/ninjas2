@@ -26,11 +26,10 @@
 
 START_NAMESPACE_DISTRHO
 
-class LabelBox : public NanoWidget
+class LabelBox : public NanoSubWidget
 {
   public:
-    explicit LabelBox(NanoWidget *widget, Size<uint> size) noexcept;
-    explicit LabelBox(Window &parent, Size<uint> size) noexcept;
+    explicit LabelBox(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
 
     void setFontSize(float fontSize);
     float getFontSize();

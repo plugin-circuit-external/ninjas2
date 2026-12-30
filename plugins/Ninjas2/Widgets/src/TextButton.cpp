@@ -21,7 +21,7 @@
 
 START_NAMESPACE_DISTRHO
 
-TextButton::TextButton ( Window& parent, Size< uint > size ) noexcept :
+TextButton::TextButton ( NanoTopLevelWidget *parent, Size< uint > size ) noexcept :
 NanoButton ( parent,size ),
            fText ( "button" ),
            fMargin ( Margin ( 0,0,0,0 ) ),
@@ -33,18 +33,6 @@ NanoButton ( parent,size ),
       loadSharedResources();
       createFontFromMemory("fontawesome", fonts::fontawesome_ttf, fonts::fontawesome_ttf_size, false);
    }
-
-TextButton::TextButton ( NanoWidget* widget, Size< uint > size ) noexcept :
-	   NanoButton ( widget, size ),
-           fText ( "button" ),
-           fMargin ( Margin ( 0,0,0,0 ) ),
-           fAlign ( ALIGN_TOP | ALIGN_LEFT ),
-           fTextColor ( Color ( 255,255,255,255 ) ),
-           fFontSize ( 12.0f ),
-           fFontId( 0 )
-{
-    loadSharedResources();
-}
 
 void TextButton::draw()
 {

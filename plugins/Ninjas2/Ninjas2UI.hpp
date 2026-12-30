@@ -23,8 +23,9 @@
 
 #include "DistrhoUI.hpp"
 #include "Window.hpp"
-#include "sndfile.hh"
-#include "DistrhoPlugin.hpp"
+#include <iostream>
+#include <vector>
+#include <cstdint>
 #include "iterator"
 #include "algorithm"
 #include "array"
@@ -32,7 +33,6 @@
 #include <math.h>
 #include <string>
 #include <cstdlib>
-#include <samplerate.h>
 
 //Wolf Widgets
 #include "VolumeKnob.hpp"
@@ -48,7 +48,11 @@
 #include "LabelBox.hpp"
 
 #include "Ninjas2Resources.hpp"
+#include "../../wclap/link.h"
+#include "extra/Time.hpp"
+#if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
 #include "Ninjas2Plugin.hpp"
+#endif
 
 START_NAMESPACE_DISTRHO
 
@@ -63,6 +67,11 @@ class NinjasUI : public UI,
      public IdleCallback {
 public:
      NinjasUI();
+
+#if ! DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
+     static NinjasUI* ninjasUI; // there is one in a page
+     void receive ( uint8_t type, const uint8_t* data, size_t size );
+#endif
 
 protected:
      void positionWidgets();
@@ -84,6 +93,7 @@ protected:
      void nanoSwitchClicked ( NanoSwitch* nanoSwitch, const MouseEvent &ev ) override;
      void nanoButtonClicked ( NanoButton* nanoButton ) override;
      void pianoKeyboardClicked ( PianoKeyboard * pianoKeyboard , int velocity ) override;
+    template <class Event> Event unscaled ( Event event ) const;
      bool onMouse ( const MouseEvent& ) override;
      bool onScroll ( const ScrollEvent& ) override;
      bool onMotion ( const MotionEvent& ) override;
@@ -100,7 +110,18 @@ private:
      ScopedPointer<PianoKeyboard> fPianoKeyboard;
      ScopedPointer<LabelBox> fFilePathBox;
 
+#if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
      const NinjasPlugin * plugin;
+#else
+     const ninjas_link::View * plugin;
+     ninjas_link::View view;
+     uint32_t messageUntil;
+     void sendFile ( const char* filename );
+     void showFileName();
+     void showMessage ( const std::string& text );
+#endif
+     void showProgram ( int program );
+     void showPlayedSlice ( int slice );
      void loadSample ( bool fromUser );
      std::vector<short int> waveform;
      void createSlicesRaw ();
@@ -157,7 +178,6 @@ private:
           LOOP_REV
      };
      slicePlayMode p_playMode[128];
-     bool fwd,rev,loop,loop_rev;
 
 
      struct Slice {
@@ -214,7 +234,7 @@ private:
      std::vector<float>sampleVector;
      bool sample_is_loaded;
      double samplerate;
-     Window::FileBrowserOptions filebrowseropts;
+     FileBrowserOptions filebrowseropts;
      std::string directory;
      std::string stateSlice;
      Rectangle<int> display;

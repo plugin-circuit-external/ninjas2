@@ -22,17 +22,8 @@
 
 START_NAMESPACE_DISTRHO
 
-NanoSwitch::NanoSwitch(Window &parent, Size<uint> size) noexcept
+NanoSwitch::NanoSwitch(NanoTopLevelWidget *parent, Size<uint> size) noexcept
     : WolfWidget(parent),
-      fIsDown(false),
-      fIsHovered(false),
-      fCallback(nullptr)
-{
-    setSize(size);
-}
-
-NanoSwitch::NanoSwitch(NanoWidget *widget, Size<uint> size) noexcept
-    : WolfWidget(widget),
       fIsDown(false),
       fIsHovered(false),
       fCallback(nullptr)

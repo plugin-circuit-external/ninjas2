@@ -26,7 +26,7 @@
 
 START_NAMESPACE_DISTRHO
 
-class LabelContainer : public NanoWidget
+class LabelContainer : public NanoSubWidget
 {
 public:
     void setSelectedIndex(int index);
@@ -47,8 +47,7 @@ public:
     NanoVG::FontId getFontId();
 
 protected:
-    explicit LabelContainer(Window &parent, Size<uint> size) noexcept;
-    explicit LabelContainer(NanoWidget *widget, Size<uint> size) noexcept;
+    explicit LabelContainer(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
 
 private:
     int fSelectedIndex;

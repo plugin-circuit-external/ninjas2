@@ -22,23 +22,8 @@
 
 START_NAMESPACE_DISTRHO
 
-NanoKnob::NanoKnob(Window &parent, Size<uint> size) noexcept
+NanoKnob::NanoKnob(NanoTopLevelWidget *parent, Size<uint> size) noexcept
     : WolfWidget(parent),
-      fMin(0.0f),
-      fMax(1.0f),
-      fStep(0.0f),
-      fValue(0.5f),
-      fUsingLog(false),
-      fLeftMouseDown(false),
-      fIsHovered(false),
-      fColor(Color(255, 0, 0, 255)),
-      fCallback(nullptr)
-{
-    setSize(size);
-}
-
-NanoKnob::NanoKnob(NanoWidget *widget, Size<uint> size) noexcept
-    : WolfWidget(widget),
       fMin(0.0f),
       fMax(1.0f),
       fStep(0.0f),

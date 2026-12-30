@@ -3,17 +3,9 @@
 
 START_NAMESPACE_DISTRHO
 
-PianoKeyboard::PianoKeyboard ( Window& parent, uint startKey, uint endKey ) noexcept
+PianoKeyboard::PianoKeyboard ( NanoTopLevelWidget *parent, uint startKey, uint endKey ) noexcept
 :
-NanoWidget ( parent )
-{
-    setKeyRange ( startKey,endKey );
-    keyPressed = false;
-}
-
-PianoKeyboard::PianoKeyboard ( NanoWidget * parent, uint startKey, uint endKey ) noexcept
-:
-NanoWidget ( parent )
+NanoSubWidget ( parent )
 {
     setKeyRange ( startKey,endKey );
     keyPressed = false;
@@ -139,7 +131,7 @@ void PianoKeyboard::setKeyRange ( int startKey, int endKey )
 
 }
 
-int PianoKeyboard::DetectKeyClicked ( const Point< int >& p )
+int PianoKeyboard::DetectKeyClicked ( const Point< double >& p )
 {
     uint x = p.getX();
     uint y = p.getY();

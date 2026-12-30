@@ -37,8 +37,7 @@ public:
     virtual void nanoKnobValueChanged(NanoKnob *nanoKnob, const float value) = 0;
   };
 
-  explicit NanoKnob(Window &parent, Size<uint> size) noexcept;
-  explicit NanoKnob(NanoWidget *widget, Size<uint> size) noexcept;
+  explicit NanoKnob(NanoTopLevelWidget *parent, Size<uint> size) noexcept;
 
   float getValue() const noexcept;
   void setValue(float value, bool sendCallback = false) noexcept;
@@ -75,7 +74,7 @@ private:
   bool fUsingLog;
 
   bool fLeftMouseDown;
-  Point<int> fLeftMouseDownLocation;
+  Point<double> fLeftMouseDownLocation;
   bool fIsHovered;
   
   int fRotationAngle;

@@ -21,11 +21,7 @@
 
 START_NAMESPACE_DISTRHO
 
-BipolarModeSwitch::BipolarModeSwitch(Window &parent, Size<uint> size) noexcept : NanoSwitch(parent, size)
-{
-}
-
-BipolarModeSwitch::BipolarModeSwitch(NanoWidget *widget, Size<uint> size) noexcept : NanoSwitch(widget, size)
+BipolarModeSwitch::BipolarModeSwitch(NanoTopLevelWidget *parent, Size<uint> size) noexcept : NanoSwitch(parent, size)
 {
 }
 
