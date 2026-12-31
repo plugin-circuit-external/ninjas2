@@ -18,7 +18,9 @@ Tried by script in the kit's test page, in Chromium and Firefox at 100 % and Web
 files with a capital extension, spaces, a comma, `#` and 140 characters in their name, and at another sample rate; an empty, a cut and a
 text file are refused and change nothing. Slicing evenly and at onsets, keys for the slices, the four play modes, the knobs, programs, the
 keyboard on the screen, also when the mouse is released outside. Loading a session with the editor open, also while a key is held, and
-after reopening. With the audio stopped by the host: loading a file and a session, slicing.
+after reopening. With the audio stopped by the host: loading a file and a session, slicing. Dragging the markers of the slices, at the top and
+at the bottom, and splitting a slice by a double click. The file name's field says why a file is refused. A reset by the host ends
+a held loop, closing the editor ends a key held on its keyboard.
 
 `module.wasm`'s sources were compared with the original's, both built natively, in 48 renders of 12 s: three files, 44.1 and 48 kHz, eight
 scenes with slices, play modes, envelopes and pitch bend. All are identical to the bit.

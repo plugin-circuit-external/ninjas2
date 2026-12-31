@@ -1242,8 +1242,9 @@ void NinjasPlugin::createSlicesOnsets ( program& p )
     int totalSlices = 0;
     Slice temp[128];
     for ( int i = 0; i < p.slices; i++ ) {
-        int64_t start = p.a_slices[i].sliceStart;
-        int64_t end = p.a_slices[i].sliceEnd;
+        // an end before the first onset is below 0, so not int64_t: positions have 32 bits in WebAssembly
+        long start = p.a_slices[i].sliceStart;
+        long end = p.a_slices[i].sliceEnd;
         int64_t length = end - start;
          if ( length > 0 ) {
             temp[totalSlices]=p.a_slices[i];
