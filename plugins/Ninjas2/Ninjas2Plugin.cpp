@@ -1282,9 +1282,20 @@ bool NinjasPlugin::readFile ( [[maybe_unused]] const std::string& path, [[maybe_
 #endif
 }
 
+/** Before and after resampling. Asked before decoding, which would take a lot of memory. */
+bool NinjasPlugin::isTooLong ( double frames, int channels, double rate )
+{
+    const double longest = maxSamples / channels / std::max ( rate, samplerate );
+    if ( frames / rate <= longest )
+        return false;
+    longestSample = longest;
+    return true;
+}
+
 bool NinjasPlugin::decodeSample ( const std::string& path, const std::vector<uint8_t>& contents, std::vector<float>& samples, int& channels, sf_count_t& frames )
 {
     int file_samplerate ( 0 );
+    longestSample = 0;
     if ( contents.empty() || contents.size() > maxFileSize )
         return false;
 
@@ -1293,6 +1304,15 @@ bool NinjasPlugin::decodeSample ( const std::string& path, const std::vector<uin
     std::transform ( ext.begin(), ext.end(), ext.begin(), ::tolower );
 
     if ( ext == "mp3" ) {
+        struct Length { double frames; int channels, rate; } length = {};
+        mp3dec_iterate_buf ( contents.data(), contents.size(), [] ( void* user, const uint8_t* frame, int, size_t, mp3dec_frame_info_t* info ) {
+            static_cast<Length*> ( user )->frames += hdr_frame_samples ( frame );
+            static_cast<Length*> ( user )->channels = info->channels;
+            static_cast<Length*> ( user )->rate = info->hz;
+            return 0;
+        }, &length );
+        if ( length.frames == 0 || isTooLong ( length.frames, length.channels, length.rate ) )
+            return false;
         mp3dec_t mp3d;
         mp3dec_file_info_t info = {};
         mp3dec_load_buf ( &mp3d, contents.data(), contents.size(), &info, NULL, NULL );
@@ -1309,6 +1329,10 @@ bool NinjasPlugin::decodeSample ( const std::string& path, const std::vector<uin
             return false;
         channels = info.channels;
         file_samplerate = info.samplerate;
+        if ( channels < 1 || file_samplerate < 1 || ( info.frames < SF_COUNT_MAX && isTooLong ( info.frames, channels, file_samplerate ) ) ) {
+            sf_close ( handle );
+            return false;
+        }
         // in pieces: a damaged file can claim any length
         std::vector<float> piece ( 16384 * channels );
         while ( samples.size() <= maxSamples ) {
@@ -1320,9 +1344,11 @@ bool NinjasPlugin::decodeSample ( const std::string& path, const std::vector<uin
         sf_close ( handle );
     }
 
-    if ( channels < 1 || file_samplerate < 1 || samples.size() < ( size_t ) channels || samples.size() > maxSamples )
+    if ( channels < 1 || file_samplerate < 1 || samples.size() < ( size_t ) channels )
         return false;
     frames = samples.size() / channels;
+    if ( isTooLong ( frames, channels, file_samplerate ) )
+        return false;
     samples.resize ( frames * channels );
     for ( float& sample : samples )
         sample = std::isfinite ( sample ) ? std::max ( -100.0f, std::min ( 100.0f, sample ) ) : 0.0f;
@@ -1335,7 +1361,7 @@ bool NinjasPlugin::decodeSample ( const std::string& path, const std::vector<uin
         src_data.input_frames = frames;
         src_data.src_ratio = samplerate / file_samplerate;
         const double wanted = frames * src_data.src_ratio;
-        if ( wanted < 1 || wanted * channels > maxSamples )
+        if ( wanted < 1 )
             return false;
         src_data.output_frames = wanted;
         resampled.resize ( src_data.output_frames * channels );

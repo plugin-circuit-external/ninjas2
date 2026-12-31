@@ -1,19 +1,9 @@
-# What reads the samples. The originals of these versions, only their decoders are used: libsndfile 1.2.2 instead of the
-# 1.0.28 in deps/, because of its fixes for damaged files. Also built natively by tests, so nothing here is WebAssembly's.
-include(FetchContent)
-function(fetch name url hash)
-    FetchContent_Declare(${name} URL "${url}" URL_HASH SHA256=${hash} SOURCE_SUBDIR sources-only DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
-    FetchContent_MakeAvailable(${name})
-    set(${name} "${${name}_SOURCE_DIR}" PARENT_SCOPE)
-endfunction()
-fetch(ogg https://github.com/xiph/ogg/releases/download/v1.3.6/libogg-1.3.6.tar.xz
-    5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061)
-fetch(vorbis https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.xz
-    b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b)
-fetch(flac https://github.com/xiph/flac/releases/download/1.5.0/flac-1.5.0.tar.xz
-    f2c1c76592a82ffff8413ba3c4a1299b6c7ab06c734dee03fd88630485c2b920)
-fetch(sndfile https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz
-    3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e)
+# What reads the samples. The submodules are the originals' releases, of which only the decoders are used: libsndfile 1.2.2 instead of
+# the 1.0.28 in deps/, because of its fixes for damaged files. Also built natively by tests, so nothing here is WebAssembly's.
+foreach(name ogg vorbis flac)
+    set(${name} "${CMAKE_CURRENT_LIST_DIR}/${name}")
+endforeach()
+set(sndfile "${CMAKE_CURRENT_LIST_DIR}/libsndfile")
 set(ROOT "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(AUBIO "${ROOT}/aubio/src")
 set(SAMPLERATE "${ROOT}/deps/libsamplerate-master/src")
@@ -53,11 +43,8 @@ target_include_directories(ninjas_flac PUBLIC "${flac}/include" PRIVATE "${flac}
 target_compile_definitions(ninjas_flac PUBLIC FLAC__NO_DLL PRIVATE PACKAGE_VERSION="1.5.0")
 target_link_libraries(ninjas_flac PUBLIC ninjas_ogg)
 
-# GSM610 is here instead, libsndfile's copy without changes: it has a licence of its own, which port.toml names by its folder
-file(REMOVE_RECURSE "${sndfile}/src/GSM610")
-file(GLOB sources "${sndfile}/src/*.c" "${sndfile}/src/ALAC/*.c" "${sndfile}/src/G72x/*.c"
-    "${CMAKE_CURRENT_LIST_DIR}/GSM610/*.c")
-list(FILTER sources EXCLUDE REGEX "/(test_.*|g72x_test|ogg_opus|macos)\\.c$")
+file(GLOB sources "${sndfile}/src/*.c" "${sndfile}/src/ALAC/*.c" "${sndfile}/src/G72x/*.c" "${sndfile}/src/GSM610/*.c")
+list(FILTER sources EXCLUDE REGEX "/(test_.*|g72x_test|ogg_opus|macos|new)\\.c$")
 library(ninjas_sndfile ${sources} left-out.c)
 target_include_directories(ninjas_sndfile PUBLIC "${sndfile}/include" PRIVATE "${CMAKE_CURRENT_LIST_DIR}" "${sndfile}/src")
 target_compile_definitions(ninjas_sndfile PRIVATE PACKAGE="libsndfile" VERSION="1.2.2" PACKAGE_NAME="libsndfile" PACKAGE_VERSION="1.2.2")

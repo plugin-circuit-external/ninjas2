@@ -46,9 +46,85 @@ paths = ["plugins/Ninjas2/minimp3.h", "plugins/Ninjas2/minimp3_ex.h"]
 notice = ["plugins/Ninjas2/minimp3.h:3-7"]
 
 [[component]]
+name = "aubio"
+license = "GPL-3.0-or-later"
+url = "https://github.com/aubio/aubio"
+revision = "0.4.6"
+copyright = ["Copyright (C) 2003-2017 Paul Brossier"]
+paths = ["aubio"]
+notice = ["aubio/COPYING"]
+
+# The terms are on the package's page, aubio's copy of the source leaves them out
+[[component]]
+name = "Ooura's FFT (in aubio)"
+license = "LicenseRef-Ooura"
+url = "https://www.kurims.kyoto-u.ac.jp/~ooura/fft.html"
+copyright = ["Copyright Takuya OOURA, 1996-2001"]
+paths = ["aubio/src/spectral/ooura_fft8g.c"]
+notice = ["wclap/libraries/ooura-fft.txt"]
+
+[[component]]
+name = "libsamplerate"
+license = "BSD-2-Clause"
+url = "https://github.com/libsndfile/libsamplerate"
+revision = "0.1.9"
+paths = ["deps/libsamplerate-master"]
+notice = ["deps/libsamplerate-master/COPYING"]
+
+[[component]]
+name = "libogg"
+license = "BSD-3-Clause"
+url = "https://github.com/xiph/ogg"
+revision = "1.3.6"
+paths = ["wclap/libraries/ogg"]
+notice = ["wclap/libraries/ogg/COPYING"]
+
+[[component]]
+name = "libvorbis"
+license = "BSD-3-Clause"
+url = "https://github.com/xiph/vorbis"
+revision = "1.3.7"
+paths = ["wclap/libraries/vorbis"]
+notice = ["wclap/libraries/vorbis/COPYING"]
+
+# Its other licence files are for its programs and its manual
+[[component]]
+name = "libFLAC"
+license = "BSD-3-Clause"
+url = "https://github.com/xiph/flac"
+revision = "1.5.0"
+paths = ["wclap/libraries/flac"]
+notice = ["wclap/libraries/flac/COPYING.Xiph"]
+
+[[component]]
+name = "libsndfile"
+license = "LGPL-2.1-or-later"
+url = "https://github.com/libsndfile/libsndfile"
+revision = "1.2.2"
+copyright = ["Copyright (C) 1999-2020 Erik de Castro Lopo", "Copyright (C) 2017-2021 Arthur Taylor"]
+paths = ["wclap/libraries/libsndfile"]
+notice = ["wclap/libraries/libsndfile/COPYING"]
+
+[[component]]
 name = "GSM 06.10 (in libsndfile)"
 license = "TU-Berlin-2.0"
 url = "https://quut.com/gsm/"
 copyright = ["Copyright 1992, 1993, 1994 by Jutta Degener and Carsten Bormann, Technische Universitaet Berlin"]
-paths = ["wclap/libraries/GSM610"]
-notice = ["wclap/libraries/GSM610/COPYRIGHT"]
+paths = ["wclap/libraries/libsndfile/src/GSM610"]
+notice = ["wclap/libraries/libsndfile/src/GSM610/COPYRIGHT"]
+
+[[component]]
+name = "Apple Lossless Audio Codec (in libsndfile)"
+license = "Apache-2.0"
+url = "https://github.com/macosforge/alac"
+copyright = ["Copyright (c) 2011 Apple Inc. All rights reserved."]
+paths = ["wclap/libraries/libsndfile/src/ALAC"]
+notice = ["wclap/libraries/libsndfile/src/ALAC/LICENSE"]
+
+[[component]]
+name = "G.721 and G.723 ADPCM (in libsndfile)"
+license = "LicenseRef-Sun-Unrestricted-Use"
+url = "https://github.com/libsndfile/libsndfile/tree/1.2.2/src/G72x"
+copyright = ["Sun Microsystems, Inc."]
+paths = ["wclap/libraries/libsndfile/src/G72x"]
+notice = ["wclap/libraries/libsndfile/src/G72x/g72x.c"]

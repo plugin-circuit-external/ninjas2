@@ -35,6 +35,7 @@
 #define DISTRHO_UI_USE_NANOVG 1
 #ifdef __wasm__ // two programs without shared memory: see wclap/link.h
  #define DISTRHO_PLUGIN_WANT_DIRECT_ACCESS   0
+ #define DISTRHO_PLUGIN_WANT_PARAMETER_VALUE_CHANGE_REQUEST 1
 #else
  #define DISTRHO_PLUGIN_WANT_DIRECT_ACCESS   1
 #endif

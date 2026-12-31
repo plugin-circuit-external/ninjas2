@@ -522,7 +522,7 @@ void NinjasUI::receive ( uint8_t type, const uint8_t* data, size_t size )
         repaint();
         break;
     case message:
-        showMessage ( "Can't load " + std::string ( reinterpret_cast<const char*> ( data ), size ) );
+        showMessage ( std::string ( reinterpret_cast<const char*> ( data ), size ) );
         break;
     }
 }
@@ -831,10 +831,8 @@ void NinjasUI::nanoButtonClicked ( NanoButton* nanoButton )
         if ( sample_is_loaded && (slices != tempSlices || slicemodeChanged)) {
             slices = tempSlices;
             fSpinBoxSlices->setDigitsColor ( false ); // set digits to white
-            editParameter ( paramNumberOfSlices,true );
-            setParameterValue ( paramNumberOfSlices, slices );
-            editParameter ( paramNumberOfSlices,false );
 #if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
+            sendNumberOfSlices();
             setState ( "sliceButton","true" );
 #else
             const ninjas_link::SliceRequest request { slices, slicemethod };
@@ -1625,6 +1623,19 @@ std::string NinjasUI::toTime ( double time, double round_up )
 }
 
 
+void NinjasUI::sendNumberOfSlices()
+{
+#if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
+    editParameter ( paramNumberOfSlices, true );
+    setParameterValue ( paramNumberOfSlices, slices );
+    editParameter ( paramNumberOfSlices, false );
+#else
+    // not as a parameter: that would arrive through the audio thread, after a later slicing
+    const int32_t count = slices;
+    wclap_dpf::sendToPlugin ( ninjas_link::sliceCount, &count, sizeof ( count ) );
+#endif
+}
+
 void NinjasUI::removeSlice ( const int targetSlice )
 {
     // don't remove slice when number of slices == 1
@@ -1642,9 +1653,7 @@ void NinjasUI::removeSlice ( const int targetSlice )
     fPianoKeyboard->setSlices(slices);
 
     // Update Plugin slices
-    editParameter ( paramNumberOfSlices, true );
-    setParameterValue ( paramNumberOfSlices, slices );
-    editParameter ( paramNumberOfSlices, false );
+    sendNumberOfSlices();
     editSlice();
 
     repaint();
@@ -1675,9 +1684,7 @@ void NinjasUI::insertSlice ( const int targetSlice, const int position )
     fPianoKeyboard->setSlices(slices);
 
     // Update Plugin slices
-    editParameter ( paramNumberOfSlices, true );
-    setParameterValue ( paramNumberOfSlices, slices );
-    editParameter ( paramNumberOfSlices, false );
+    sendNumberOfSlices();
     editSlice();
 
     repaint();

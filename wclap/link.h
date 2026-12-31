@@ -22,11 +22,12 @@ enum Frame : uint8_t
     status,           // Status
     note,             // int32_t slice: a key was pressed
     voices,           // Voice for each that sounds
-    message,          // text: the file can't be loaded
+    message,          // text: why the file isn't loaded
     // to the plugin
     fileBegin,        // uint32_t size, name
     fileData,         // in pieces
-    slice             // SliceRequest
+    slice,            // SliceRequest
+    sliceCount        // int32_t: the editor has split or joined slices, their positions follow as a state
 };
 
 struct SampleHeader

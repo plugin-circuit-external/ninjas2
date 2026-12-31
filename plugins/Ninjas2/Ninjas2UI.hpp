@@ -126,6 +126,7 @@ private:
      std::vector<short int> waveform;
      void createSlicesRaw ();
      void createSlicesOnsets ();
+     void sendNumberOfSlices();
      void removeSlice(const int slice);
      void insertSlice(const int slice, const int position);
      int64_t find_nearest ( std::vector<uint_t> & haystack, uint_t needle );

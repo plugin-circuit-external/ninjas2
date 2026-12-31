@@ -1,3 +1,15 @@
 [submodule "dpf"]
 	path = dpf
 	url = https://github.com/DISTRHO/DPF.git
+[submodule "wclap/libraries/ogg"]
+	path = wclap/libraries/ogg
+	url = https://github.com/xiph/ogg.git
+[submodule "wclap/libraries/vorbis"]
+	path = wclap/libraries/vorbis
+	url = https://github.com/xiph/vorbis.git
+[submodule "wclap/libraries/flac"]
+	path = wclap/libraries/flac
+	url = https://github.com/xiph/flac.git
+[submodule "wclap/libraries/libsndfile"]
+	path = wclap/libraries/libsndfile
+	url = https://github.com/libsndfile/libsndfile.git

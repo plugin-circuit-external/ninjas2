@@ -4,11 +4,13 @@ A WCLAP port of [Ninjas 2](https://github.com/clearly-broken-software/ninjas2) b
 (GPL-3.0-or-later). It is not an official build. It is based on the original's newest commit, of which three changes came after the
 release 0.2.0.
 
-Build: `git submodule update --init dpf`, in `dpf` the same for `dgl/src/pugl-upstream`, then `scripts/build-port.sh ../ninjas2` in
+Build: `git submodule update --init`, in `dpf` the same for `dgl/src/pugl-upstream`, then `scripts/build-port.sh ../ninjas2` in
 `circuit-forge`.
 
 It is silent until a sample is loaded: the button to the right of the file name opens a file of the computer. It plays WAV, AIFF, FLAC,
-Ogg Vorbis, MP3 and the other formats of libsndfile, except Opus, up to 64 MB. There is no sample in it, and the original has no presets.
+Ogg Vorbis, MP3 and the other formats of libsndfile, except Opus. A file can have up to 64 MB and, once decoded, 67 million samples
+(2^26) of all channels together, at its own rate and at the host's: 11:39 minutes of stereo at 48 kHz, 5:49 at 96 kHz. There is no sample
+in it, and the original has no presets.
 
 ## What works
 
@@ -38,11 +40,14 @@ Not tested: the page in a native host, touch.
   and the voices between them.
 - Decoding, resampling, slicing and the search for onsets happen beside the audio thread. It is silent for a block while a finished
   sample or program is copied. Before, a change of the sensitivity searched for onsets on the audio thread.
+- After slicing at onsets the host and the editor get the number of slices that were found; the original left the parameter at the number
+  asked for. The editor sends the number together with the request and not as a parameter, so that the two can't overtake each other.
+- The length of a file is checked before it is decoded, and the message names the limit.
 - Sessions and files are checked: values out of range, slices outside of the sample, damaged files. A file that can't be read leaves the
   loaded sample as it is; the original went silent.
 - The play mode buttons act when pressed, not when a session sets them to 0.
 - "All sound off" and "all notes off" work. The output is limited to 40 dB above full scale, which only damaged samples reach.
-- libsndfile 1.2.2, libFLAC, libogg and libvorbis are built from their releases, in place of the original's older libsndfile.
+- libsndfile 1.2.2, libFLAC, libogg and libvorbis are submodules in `libraries`, in place of the original's older libsndfile.
 - Left out: `Drumloop4.wav`, whose origin isn't known, and the unused font Dungeon, which isn't free.
 
 New are this folder, the workflow, and a line in the README. The original's workflow is gone.

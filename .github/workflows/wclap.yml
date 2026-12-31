@@ -21,4 +21,8 @@ jobs:
       submodules: >-
         dpf
         dpf//dgl/src/pugl-upstream
+        wclap/libraries/ogg
+        wclap/libraries/vorbis
+        wclap/libraries/flac
+        wclap/libraries/libsndfile
       release: ${{ inputs.release == true }}

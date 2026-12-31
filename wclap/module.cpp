@@ -45,20 +45,35 @@ public:
             if (file.size() < fileSize)
                 return;
             if (! plugin.loadSample (fileName, file, true))
-                send (ninjas_link::message, fileName.data(), fileName.size());
+            {
+                const auto text = whyNot() + fileName;
+                send (ninjas_link::message, text.data(), text.size());
+            }
+            else
+            {
+                stateChanged();
+            }
             file = {};
             fileSize = 0;
             updateNow (send);
         }
         else if (type == ninjas_link::slice && size == sizeof (ninjas_link::SliceRequest))
         {
-            // The number of slices and the mode are parameters too, but those take the way through the audio thread
+            // The number of slices and the mode are parameters too, but as such they take the way through the audio thread
             ninjas_link::SliceRequest request;
             std::memcpy (&request, data, size);
             plugin.Programs[plugin.programNumber].slices = std::clamp (request.slices, 1, 128);
             plugin.slicemode = static_cast<NinjasPlugin::SLICEMODE> (std::clamp (request.slicemode, 0, 1));
             plugin.setState ("sliceButton", "true");
+            stateChanged();
             updateNow (send);
+        }
+        else if (type == ninjas_link::sliceCount && size == sizeof (int32_t))
+        {
+            int32_t count;
+            std::memcpy (&count, data, size);
+            plugin.Programs[plugin.programNumber].slices = std::clamp (count, 1, 128);
+            stateChanged();
         }
     }
 
@@ -101,6 +116,21 @@ public:
     }
 
 private:
+    /** The host gets the number of slices as the plugin has it now, and hears that there is something to save. */
+    void stateChanged()
+    {
+        plugin.requestParameterValueChange (paramNumberOfSlices, (float) plugin.Programs[plugin.programNumber].slices);
+        plugin.updateStateValue ("slices", "");
+    }
+
+    std::string whyNot() const
+    {
+        if (plugin.longestSample == 0)
+            return "Can't load ";
+        const auto seconds = (int) plugin.longestSample;
+        return "Longer than " + std::to_string (seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string (seconds % 60) + " min: ";
+    }
+
     void forgetSent()
     {
         sentSample = plugin.samplesLoaded - 1;
