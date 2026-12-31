@@ -121,6 +121,7 @@ private:
   bool decodeSample ( const std::string& path, const std::vector<uint8_t>& contents, std::vector<float>& samples, int& channels, sf_count_t& frames );
   bool loadSample ( const std::string& path, std::vector<uint8_t>& contents, bool fromUser );
   void unloadSample();
+  void keepSample ( const std::string& path, std::vector<uint8_t>& contents );
   bool isTooLong ( double frames, int channels, double rate );
   void scaleSlices();
   int64_t find_nearest ( std::vector<uint_t> & haystack, uint_t needle );
@@ -264,6 +265,7 @@ private:
 
   std::vector<uint8_t> sampleFile; // as it was on the disk
   double longestSample = 0; // in seconds, if the last file was longer
+  double keptLongest = 0; // the same if sampleFile only waits for a lower sample rate: it is saved, but not played
   double sliceRate; // the sample rate the slices are in
   bool active;
   std::atomic<unsigned> onsetsWanted, notesPlayed; // counters

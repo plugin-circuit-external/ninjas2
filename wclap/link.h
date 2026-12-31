@@ -34,6 +34,7 @@ struct SampleHeader
 {
     uint32_t frames, channels;
     float sampleRate;
+    uint32_t longest; // seconds, if the sample is kept but too long for this sample rate, otherwise 0
 };
 
 struct Slice
@@ -89,6 +90,7 @@ struct View
 
     int programNumber = 0, sampleSize = 0, sampleChannels = 1;
     bool bypass = true;
+    uint32_t longest = 0; // see SampleHeader
     std::string filepath;
     std::vector<short> waveform;
     std::vector<uint32_t> onsets;

@@ -12,6 +12,9 @@ Ogg Vorbis, MP3 and the other formats of libsndfile, except Opus. A file can hav
 (2^26) of all channels together, at its own rate and at the host's: 11:39 minutes of stereo at 48 kHz, 5:49 at 96 kHz. There is no sample
 in it, and the original has no presets.
 
+If the host changes to a rate at which the sample is too long, it is silent and the field with its name says so. The file, its slices and the
+programs stay in the session, and it plays again as soon as the rate allows it.
+
 ## What works
 
 Tried by script in the kit's test page, in Chromium and Firefox at 100 % and WebKit at 200 %: loading WAV, AIFF, FLAC, Ogg Vorbis and MP3,
@@ -31,6 +34,7 @@ scenes with slices, play modes, envelopes and pitch bend. All are identical to t
   Sessions of the original load, but hold only the path: the sample has to be chosen again.
 - The original shows the path of the sample, this build its name.
 - Ogg files with FLAC in them don't load, as in libsndfile itself.
+- While the host has stopped the audio, it only hears with the next action in the editor that a loaded file is there to be saved.
 
 Not tested: the page in a native host, touch.
 

@@ -556,10 +556,10 @@ String NinjasPlugin::getState ( const char* key ) const
         return String ( ! bypass.load() ); // if not bypassed sample is loaded. UI should reload sample when state restored
     }
     if ( std::strcmp ( key, "sampleFile" ) == 0 ) {
-        return bypass ? String() : String::asBase64 ( sampleFile.data(), sampleFile.size() );
+        return bypass && keptLongest == 0 ? String() : String::asBase64 ( sampleFile.data(), sampleFile.size() );
     }
     if ( std::strcmp ( key, "sampleRate" ) == 0 ) {
-        return bypass ? String() : String ( sliceRate );
+        return bypass && keptLongest == 0 ? String() : String ( sliceRate );
     }
     return String ( "empty" );
 }
@@ -608,8 +608,8 @@ void NinjasPlugin::setState ( const char* key, const char* value )
             bypass = false; // the same as before
             sig_SampleLoaded = true;
             ++samplesLoaded;
-        } else {
-            loadSample ( filepath, contents, false );
+        } else if ( ! loadSample ( filepath, contents, false ) && longestSample > 0 ) {
+            keepSample ( filepath, contents );
         }
     }
 
@@ -1393,6 +1393,7 @@ bool NinjasPlugin::loadSample ( const std::string& path, std::vector<uint8_t>& c
             initPrograms();
     }
     sampleFile.swap ( contents );
+    keptLongest = 0;
     filepath = path;
     sliceRate = samplerate;
     onsets.clear();
@@ -1421,9 +1422,26 @@ void NinjasPlugin::unloadSample()
         const Exclusive exclusive ( inUse );
         std::fill_n ( voices, 128, Voice() );
     }
+    if ( keptLongest > 0 ) {
+        sampleFile.clear(); // there are no samples of it
+        keptLongest = 0;
+    }
     sliceRate = samplerate;
     ++samplesLoaded;
     ++programsLoaded;
+}
+
+/** The sample doesn't fit at this sample rate: it is silent, but a session keeps it, with the slices as they are. */
+void NinjasPlugin::keepSample ( const std::string& path, std::vector<uint8_t>& contents )
+{
+    unloadSample();
+    keptLongest = longestSample;
+    filepath = path;
+    sampleFile.swap ( contents );
+    std::vector<float> none;
+    const Exclusive exclusive ( inUse );
+    sampleVector.swap ( none );
+    sampleSize = 0;
 }
 
 void NinjasPlugin::activate()
@@ -1440,7 +1458,7 @@ void NinjasPlugin::deactivate()
 void NinjasPlugin::sampleRateChanged ( double newSampleRate )
 {
     samplerate = newSampleRate;
-    if ( bypass ) {
+    if ( bypass && keptLongest == 0 ) {
         sampleFile.clear(); // its samples have the old rate
         sliceRate = samplerate;
         return;
@@ -1449,7 +1467,10 @@ void NinjasPlugin::sampleRateChanged ( double newSampleRate )
     std::vector<uint8_t> contents = sampleFile;
     if ( loadSample ( filepath, contents, false ) )
         sliceRate = oldRate; // activate() converts them
-    else
+    else if ( longestSample > 0 ) {
+        keepSample ( filepath, contents );
+        sliceRate = oldRate;
+    } else
         unloadSample();
 }
 

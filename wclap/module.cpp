@@ -57,6 +57,10 @@ public:
             fileSize = 0;
             updateNow (send);
         }
+        else if (plugin.keptLongest > 0 && (type == ninjas_link::slice || type == ninjas_link::sliceCount))
+        {
+            updateNow (send); // the slices wait with the sample
+        }
         else if (type == ninjas_link::slice && size == sizeof (ninjas_link::SliceRequest))
         {
             // The number of slices and the mode are parameters too, but as such they take the way through the audio thread
@@ -181,7 +185,8 @@ private:
                 waveform[i] = (int16_t) ((channels == 2 ? (samples[i * 2] + samples[i * 2 + 1]) * 0.5f : samples[i * channels]) * scale);
         }
 
-        const ninjas_link::SampleHeader header { (uint32_t) waveform.size(), (uint32_t) channels, (float) plugin.samplerate };
+        const ninjas_link::SampleHeader header { (uint32_t) waveform.size(), (uint32_t) channels, (float) plugin.samplerate,
+                                                 (uint32_t) plugin.keptLongest };
         std::vector<char> frame (sizeof (header) + plugin.filepath.size());
         std::memcpy (frame.data(), &header, sizeof (header));
         std::memcpy (frame.data() + sizeof (header), plugin.filepath.data(), plugin.filepath.size());

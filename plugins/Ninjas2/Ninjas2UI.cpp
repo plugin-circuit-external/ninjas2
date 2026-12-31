@@ -454,6 +454,7 @@ void NinjasUI::receive ( uint8_t type, const uint8_t* data, size_t size )
         view.sampleChannels = header.channels;
         samplerate = header.sampleRate;
         view.bypass = header.frames == 0;
+        view.longest = header.longest;
         view.waveform.clear();
         view.onsets.clear();
         messageUntil = 0;
@@ -529,6 +530,13 @@ void NinjasUI::receive ( uint8_t type, const uint8_t* data, size_t size )
 
 void NinjasUI::showFileName()
 {
+    if ( view.longest > 0 ) {
+        char text[80];
+        std::snprintf ( text, sizeof ( text ), "Silent at %g kHz, longer than %u:%02u min: ", samplerate / 1000, unsigned ( view.longest ) / 60, unsigned ( view.longest ) % 60 );
+        fFilePathBox->setText ( text + view.filepath );
+        fFilePathBox->repaint();
+        return;
+    }
     fFilePathBox->setText ( view.filepath.empty() ? "no sample loaded" : view.bypass ? "not found: " + view.filepath : view.filepath );
     fFilePathBox->repaint();
 }
